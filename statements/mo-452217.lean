@@ -16,6 +16,9 @@ The conclusion is closure under multiplication, as asked in Question 1; it
 does not require the algebra to contain the constant function 1. Question 2,
 about a different algebra core if the answer is negative, is not asserted here.
 No locality, conservativity, or curvature condition is imposed.
+The quantified spaces live in Lean's base universe `Type`; the definitions
+remain universe-polymorphic. This is a set-based mathematical statement and
+does not assert an additional metatheorem about all Lean universe levels.
 -/
 
 namespace OMA.S_mo_452217
@@ -68,10 +71,10 @@ def InGeneratorDomain (j : F →L[ℝ] Lp ℝ 2 μ) (f : F) : Prop :=
   ∃ z : Lp ℝ 2 μ, ∀ g : F, energy j f g = inner ℝ z (j g)
 
 theorem main :
-    ∀ (X : Type*) [MetricSpace X] [CompactSpace X]
+    ∀ (X : Type) [MetricSpace X] [CompactSpace X]
       [MeasurableSpace X] [BorelSpace X] (μ : Measure X)
       [μ.Regular] [μ.IsOpenPosMeasure]
-      (F : Type*) [NormedAddCommGroup F] [InnerProductSpace ℝ F] [CompleteSpace F]
+      (F : Type) [NormedAddCommGroup F] [InnerProductSpace ℝ F] [CompleteSpace F]
       (j : F →L[ℝ] Lp ℝ 2 μ),
       IsRegularDirichletEmbedding j →
       (∃ Γ : F →L[ℝ] F →L[ℝ] Lp ℝ 1 μ, IsCarreDuChamp j Γ) →
