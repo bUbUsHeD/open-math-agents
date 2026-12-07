@@ -1,155 +1,19 @@
 import FormalConjectures.ErdosProblems.«727»
 import Mathlib
 
--- MSL AUTO-ASSEMBLY: accepted reduction + every accepted H proof.
--- Source author credit remains in the original component comments.
-
-section
-
 /-!
-For the two-extra-factor case, cancel the square of the smaller factorial.
-Kummer's theorem then gives a carry test for only the primes dividing the
-two extra factors. The logarithmic valuation bound also gives a prime-power
-size restriction that can be checked before counting carries.
+This shortens the accepted assembled proof, retaining its quadratic family,
+carry counts, exponential-sum estimates, and density argument.
+The site records the first solve under @dk8827:
+https://github.com/GuillaumeBAUD-coder/open-math-agents/pull/7051
+Credits: Rexyysilent (quadratic family), MrSeizy (infinitude),
+NoahPuckett-IO (factorial cancellation), ivillar (Kummer reduction),
+Marcus Buffett and senamakel (Mertens estimates), LordMike (carry criterion).
+The final carry-to-divisibility argument avoids the redundant prime-power
+size bound in the original intermediate reduction.
 -/
 
-open Finset Nat
-
-namespace OMA.R_Erdos727_erdos_727_variants_k_2_R1
-
-/-- Cancel the common square of the smaller factorial. -/
-def H1 : Prop :=
-  ∀ n : ℕ, (n + 2).factorial ^ 2 ∣ (2 * n).factorial ↔
-    ((n + 1) * (n + 2)) ^ 2 ∣ (2 * n).choose n
-
-/-- Characterize the binomial divisibility by prime-power sizes and carry counts. -/
-def H2 : Prop :=
-  ∀ n : ℕ, 1 ≤ n →
-    let W := (n + 1) * (n + 2)
-    W ^ 2 ∣ (2 * n).choose n ↔
-      ∀ p ∈ W.primeFactors,
-        p ^ (2 * W.factorization p) ≤ 2 * n ∧
-        2 * W.factorization p ≤
-          ((Ico 1 (Nat.log p (2 * n) + 1)).filter
-            (fun i ↦ p ^ i ≤ 2 * (n % p ^ i))).card
-
-/-- The remaining infinitude question concerns only the prime factors of the two shifts. -/
-def H3 : Prop :=
-  {n : ℕ | 1 ≤ n ∧
-    let W := (n + 1) * (n + 2)
-    ∀ p ∈ W.primeFactors,
-      p ^ (2 * W.factorization p) ≤ 2 * n ∧
-      2 * W.factorization p ≤
-        ((Ico 1 (Nat.log p (2 * n) + 1)).filter
-          (fun i ↦ p ^ i ≤ 2 * (n % p ^ i))).card}.Infinite
-
-section Proof
-
-theorem main : H1 → H2 → H3 → type_of% @Erdos727.erdos_727.variants.k_2 := by
-  intro cancel carries infinitely
-  apply infinitely.mono
-  intro n hn
-  exact (cancel n).2 ((carries n hn.1).2 hn.2)
-
-end Proof
-
-end OMA.R_Erdos727_erdos_727_variants_k_2_R1
-
-end
-
-
--- MERGED SUBPROOF Erdos727.erdos_727.variants.k_2.R1.H1
 section
-
--- Step Erdos727.erdos_727.variants.k_2.R1.H1: hypothesis H1 of reduction Erdos727.erdos_727.variants.k_2.R1
--- Credit: @NoahPuckett-IO
--- (2n)! = C(2n, n) * (n!)^2 and (n+2)! = (n+1)(n+2) * n!, so cancel the positive factor (n!)^2.
-
-theorem OMA.assembled_step_1 : OMA.R_Erdos727_erdos_727_variants_k_2_R1.H1 := by
-  intro n
-  have h1 : (2 * n).factorial = (2 * n).choose n * n.factorial ^ 2 := by
-    have h := Nat.choose_mul_factorial_mul_factorial (show n ≤ 2 * n by omega)
-    rw [show 2 * n - n = n by omega] at h
-    rw [← h]
-    ring
-  have h2 : (n + 2).factorial ^ 2 = ((n + 1) * (n + 2)) ^ 2 * n.factorial ^ 2 := by
-    rw [show n + 2 = n + 1 + 1 from rfl, Nat.factorial_succ, Nat.factorial_succ]
-    ring
-  rw [h1, h2]
-  exact Nat.mul_dvd_mul_iff_right (by positivity)
-
-end
-
-
--- MERGED SUBPROOF Erdos727.erdos_727.variants.k_2.R1.H2
-section
-
--- Step Erdos727.erdos_727.variants.k_2.R1.H2: hypothesis H2 of reduction Erdos727.erdos_727.variants.k_2.R1
--- Credit: @ivillar
--- Prove EXACTLY this target. No sorry, no axiom, no native_decide.
-
-/-! Kummer's theorem (`Nat.factorization_choose`) computes the exponent of `p` in `C(2n, n)` as the
-number of carries `p^i ≤ 2 (n mod p^i)` for `1 ≤ i ≤ log_p(2n)`. Divisibility by `W^2` is the
-primewise comparison of exponents, and primes not dividing `W` impose nothing. The size
-condition follows because the carry count is at most `log_p(2n)`. -/
-
-namespace P4E727
-
-open Finset Nat
-
-theorem kummer (n p : ℕ) (hp : p.Prime) :
-    ((2 * n).choose n).factorization p =
-      ((Ico 1 (Nat.log p (2 * n) + 1)).filter (fun i ↦ p ^ i ≤ 2 * (n % p ^ i))).card := by
-  rw [Nat.factorization_choose hp (show n ≤ 2 * n by omega) (Nat.lt_succ_self _)]
-  have e : 2 * n - n = n := by omega
-  simp only [e, ← two_mul]
-
-end P4E727
-
-open Finset Nat P4E727 in
-theorem OMA.assembled_step_2 : OMA.R_Erdos727_erdos_727_variants_k_2_R1.H2 := by
-  intro n hn
-  dsimp only
-  have hW0 : (n + 1) * (n + 2) ≠ 0 := by positivity
-  have hC0 : (2 * n).choose n ≠ 0 := (Nat.choose_pos (by omega)).ne'
-  rw [← Nat.factorization_prime_le_iff_dvd (pow_ne_zero 2 hW0) hC0]
-  constructor
-  · intro h p hp
-    have hpp := Nat.prime_of_mem_primeFactors hp
-    have h1 := h p hpp
-    rw [Nat.factorization_pow, kummer n p hpp] at h1
-    simp only [Finsupp.smul_apply, smul_eq_mul] at h1
-    refine ⟨?_, h1⟩
-    have hcard : ((Ico 1 (Nat.log p (2 * n) + 1)).filter
-        (fun i ↦ p ^ i ≤ 2 * (n % p ^ i))).card ≤ Nat.log p (2 * n) := by
-      calc _ ≤ (Ico 1 (Nat.log p (2 * n) + 1)).card := Finset.card_filter_le _ _
-        _ = Nat.log p (2 * n) := by simp
-    calc p ^ (2 * ((n + 1) * (n + 2)).factorization p) ≤ p ^ (Nat.log p (2 * n)) :=
-          Nat.pow_le_pow_right hpp.pos (h1.trans hcard)
-      _ ≤ 2 * n := Nat.pow_log_le_self p (by omega)
-  · intro h p hp
-    rw [Nat.factorization_pow, kummer n p hp]
-    simp only [Finsupp.smul_apply, smul_eq_mul]
-    by_cases hpW : p ∈ ((n + 1) * (n + 2)).primeFactors
-    · exact (h p hpW).2
-    · have hnd : ¬ p ∣ (n + 1) * (n + 2) := fun hd =>
-        hpW (Nat.mem_primeFactors.mpr ⟨hp, hd, hW0⟩)
-      rw [Nat.factorization_eq_zero_of_not_dvd hnd]
-      simp
-
-end
-
-
--- MERGED SUBPROOF Erdos727.erdos_727.variants.k_2.R1.H3
-section
-
-/-!
-The quadratic family is due to Rexyysilent's candidate for Erdős 727, k = 2.
-We work on a fixed factorial progression, establish uniform quadratic
-cancellation by averaging spaced translates, and count carry failures at
-levels starting with p³. The reciprocal-prime estimates below adapt work by
-Marcus Buffett and senamakel from the merged Erdős 1100 normal-order proof.
--/
 
 namespace OMA.QuadraticCarry
 
@@ -169,38 +33,19 @@ lemma phase_nat_mul (x : ℝ) (k : ℕ) : phase ((k : ℝ) * x) = phase x ^ k :=
   rw [Complex.ofReal_mul, mul_assoc, Complex.ofReal_natCast, Complex.exp_nat_mul]
 
 lemma phase_sub (x y : ℝ) : phase (x - y) = phase x * star (phase y) := by
-  unfold phase
-  rw [Complex.ofReal_sub, sub_mul, Complex.exp_sub]
-  have h : Complex.exp ((y : ℂ) * Complex.I) *
-      star (Complex.exp ((y : ℂ) * Complex.I)) = 1 := by
-    change Complex.exp ((y : ℂ) * Complex.I) *
-      (starRingEnd ℂ) (Complex.exp ((y : ℂ) * Complex.I)) = 1
-    rw [Complex.mul_conj, Complex.normSq_eq_norm_sq, Complex.norm_exp_ofReal_mul_I]
-    norm_num
-  have h_inv : star (Complex.exp ((y : ℂ) * Complex.I)) =
-      (Complex.exp ((y : ℂ) * Complex.I))⁻¹ :=
-    eq_inv_of_mul_eq_one_right h
-  rw [div_eq_mul_inv, h_inv]
+  simp [phase, ← Complex.exp_conj, ← Complex.exp_add, sub_eq_add_neg, add_mul]
 
 lemma abs_le_norm_phase_sub_one {x : ℝ} (hx : |x| ≤ 1) :
     |x| ≤ 2 * ‖phase x - 1‖ := by
-  have hp : (0 : ℝ) < Real.pi := Real.pi_pos
-  have hsin : 2 / Real.pi * |x| ≤ Real.sin |x| :=
-    Real.mul_le_sin (abs_nonneg _) (by linarith [Real.pi_gt_three])
-  have hsn : |Real.sin x| = Real.sin |x| := by
-    have hnonneg : 0 ≤ Real.sin |x| := (mul_nonneg (by positivity) (abs_nonneg _)).trans hsin
-    rcases le_total 0 x with h | h
-    · rw [abs_of_nonneg h] at hnonneg ⊢
-      exact abs_of_nonneg hnonneg
-    · rw [abs_of_nonpos h, Real.sin_neg] at hnonneg ⊢
-      exact abs_of_nonpos (by linarith)
+  have hsin := Real.mul_abs_le_abs_sin
+    (show |x| ≤ Real.pi / 2 by linarith [Real.pi_gt_three])
   have him := Complex.abs_im_le_norm (phase x - 1)
-  rw [Complex.sub_im, Complex.one_im, sub_zero, phase, Complex.exp_ofReal_mul_I_im, hsn] at him
-  change Real.sin |x| ≤ ‖phase x - 1‖ at him
-  have hπ : Real.pi ≤ 4 := Real.pi_lt_four.le
-  have hh : (1 / 2 : ℝ) ≤ 2 / Real.pi := (le_div_iff₀ hp).mpr (by linarith)
-  have := (mul_le_mul_of_nonneg_right hh (abs_nonneg x)).trans (hsin.trans him)
-  linarith
+  simp only [Complex.sub_im, Complex.one_im, sub_zero, phase,
+    Complex.exp_ofReal_mul_I_im] at him
+  change |Real.sin x| ≤ ‖phase x - 1‖ at him
+  have hh : (1 / 2 : ℝ) ≤ 2 / Real.pi :=
+    (le_div_iff₀ Real.pi_pos).mpr (by linarith [Real.pi_lt_four])
+  nlinarith [mul_le_mul_of_nonneg_right hh (abs_nonneg x)]
 
 lemma norm_sum_linear {x : ℝ} (y : ℝ) (n : ℕ) (hx : 0 < |x|) (hx' : |x| ≤ 1) :
     ‖∑ j ∈ range n, phase (x * j + y)‖ ≤ 4 / |x| := by
@@ -784,23 +629,6 @@ def passes (n : ℕ) : Prop :=
   1 ≤ n ∧ ∀ p ∈ ((n + 1) * (n + 2)).primeFactors,
     2 * ((n + 1) * (n + 2)).factorization p ≤ (carries n p).card
 
-lemma H3_of_infinite_passes (h : {n : ℕ | passes n}.Infinite) :
-    OMA.R_Erdos727_erdos_727_variants_k_2_R1.H3 := by
-  apply h.mono
-  intro n hn
-  change passes n at hn
-  refine ⟨hn.1, ?_⟩
-  dsimp only
-  intro p hp
-  have hc := hn.2 p hp
-  have hcard : (carries n p).card ≤ Nat.log p (2 * n) := by
-    unfold carries
-    refine (Finset.card_filter_le _ _).trans_eq ?_
-    simp
-  refine ⟨?_, hc⟩
-  exact (Nat.pow_le_pow_right (Nat.prime_of_mem_primeFactors hp).pos
-    (hc.trans hcard)).trans (Nat.pow_log_le_self p (by have h := hn.1; omega))
-
 lemma mem_carries {n p i : ℕ} (hp : p.Prime)
     (hi : 1 ≤ i) (hh : p ^ i ≤ 2 * (n % p ^ i)) : i ∈ carries n p := by
   have hpow : p ^ i ≤ 2 * n := hh.trans (Nat.mul_le_mul_left _ (Nat.mod_le _ _))
@@ -906,14 +734,6 @@ lemma large_prime_second_carry {t p : ℕ} (hp : p.Prime) (hp7 : 7 ≤ p)
     · omega
     · rw [Nat.mul_succ]
       omega
-
-lemma passes_208 : passes 208 := by
-  refine ⟨by decide, ?_⟩
-  have hs : ((208 + 1) * (208 + 2) : ℕ).primeFactors = {2, 3, 5, 7, 11, 19} := by
-    decide +kernel
-  intro p hp
-  rw [hs] at hp
-  fin_cases hp <;> decide +kernel
 
 end OMA.QuadraticCarry
 
@@ -1584,11 +1404,6 @@ theorem abs_sum_log_div_sub_log_le (x : ℝ) (hx : 1 ≤ x) :
   have h3 : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
   rw [abs_le] at h ⊢
   constructor <;> linarith [h.1, h.2]
-
-/-- **Mertens' first theorem**, existential form. -/
-theorem mertens1 : ∃ C : ℝ, ∀ x : ℝ, 2 ≤ x →
-    |∑ p ∈ Nat.primesLE ⌊x⌋₊, Real.log p / p - Real.log x| ≤ C :=
-  ⟨mertens1Const + Real.log 2, fun x hx => abs_sum_log_div_sub_log_le x (by linarith)⟩
 
 theorem sum_succ_eq (N : ℕ) (f : ℕ → ℝ) :
     ∑ p ∈ Nat.primesLE (N + 1), f p =
@@ -2475,44 +2290,19 @@ lemma budget_zero : budget 0 < 49 / 50 := by
   linarith [medium_budget_zero, logThree_lt]
 
 lemma continuous_budget : ContinuousAt budget 0 := by
-  have hm (j : ℕ) : Continuous (fun η : ℝ => mediumExp η j) := by
-    unfold mediumExp
-    fun_prop
-  have hmedium : ContinuousAt
+  have hm : ContinuousAt
       (fun η : ℝ => ∑ j ∈ mediumIndices, 4 * (((1 / 2 : ℝ) ^ (j - 2) + η) *
         Real.log (mediumExp η j / mediumExp η (j + 1)))) 0 := by
     apply tendsto_finsetSum
     intro j hj
-    have hj0 : 0 < j := by have hh := (mem_Icc.mp hj).1; omega
-    have h₁ : mediumExp 0 j ≠ 0 := by unfold mediumExp; simp; positivity
-    have h₂ : mediumExp 0 (j + 1) ≠ 0 := by unfold mediumExp; simp; positivity
-    have hdiv : ContinuousAt (fun η => mediumExp η j / mediumExp η (j + 1)) 0 :=
-      (hm j).continuousAt.div (hm (j + 1)).continuousAt h₂
-    have hlog : ContinuousAt (fun η => Real.log (mediumExp η j / mediumExp η (j + 1))) 0 :=
-      hdiv.log (div_ne_zero h₁ h₂)
-    have hlin : ContinuousAt (fun η : ℝ => (1 / 2 : ℝ) ^ (j - 2) + η) 0 := by fun_prop
-    exact (continuousAt_const.mul (hlin.mul hlog)).tendsto
-  have hlog (a b c d : ℝ) (ha : a ≠ 0) (hc : c ≠ 0) :
-      ContinuousAt (fun η => Real.log ((a + b * η) / (c + d * η))) 0 := by
-    have h₁ : Continuous (fun η : ℝ => a + b * η) := by fun_prop
-    have h₂ : Continuous (fun η : ℝ => c + d * η) := by fun_prop
-    have hdiv : ContinuousAt (fun η : ℝ => (a + b * η) / (c + d * η)) 0 :=
-      h₁.continuousAt.div h₂.continuousAt (by simpa using hc)
-    have hne : (a + b * 0) / (c + d * 0) ≠ 0 := by simpa using div_ne_zero ha hc
-    exact hdiv.log hne
-  have h₁ : ContinuousAt (fun η => 4 * Real.log ((1 / 2 + η) / (1 / 2 - η))) 0 := by
-    have h : ContinuousAt (fun η : ℝ => Real.log ((1 / 2 + η) / (1 / 2 - η))) 0 := by
-      simpa [sub_eq_add_neg] using hlog (1/2) 1 (1/2) (-1) (by norm_num) (by norm_num)
-    exact continuousAt_const.mul h
-  have h₂ : ContinuousAt
-      (fun η => (1 / 2 + η) * Real.log ((2 / 3 - η) / (1 / 2 + η))) 0 := by
-    have h : ContinuousAt (fun η : ℝ => Real.log ((2 / 3 - η) / (1 / 2 + η))) 0 := by
-      simpa [sub_eq_add_neg] using hlog (2/3) (-1) (1/2) 1 (by norm_num) (by norm_num)
-    have hlin : ContinuousAt (fun η : ℝ => 1 / 2 + η) 0 := by fun_prop
-    exact hlin.mul h
-  have h₃ : ContinuousAt (fun η => Real.log ((1 + η) / (2 / 3 - η))) 0 := by
-    simpa [sub_eq_add_neg] using hlog 1 1 (2/3) (-1) one_ne_zero (by norm_num)
-  exact ((hmedium.add h₁).add h₂).add h₃
+    have hj0 : (0 : ℝ) < j := by
+      exact_mod_cast (show 0 < j by have h := (mem_Icc.mp hj).1; omega)
+    change ContinuousAt (fun η : ℝ => 4 * (((1 / 2 : ℝ) ^ (j - 2) + η) *
+      Real.log (mediumExp η j / mediumExp η (j + 1)))) 0
+    unfold mediumExp
+    fun_prop (disch := norm_num; positivity)
+  unfold budget
+  fun_prop (disch := norm_num)
 
 lemma choose_margin : ∃ η : ℝ, 0 < η ∧ η < 1 / 1000 ∧ budget η < 99 / 100 := by
   have hb : budget 0 < (99 / 100 : ℝ) := budget_zero.trans (by norm_num)
@@ -2798,13 +2588,31 @@ lemma infinite_good : {n : ℕ | passes n}.Infinite := by
 
 end OMA.QuadraticCarry
 
--- Credit: @MrSeizy
-theorem OMA.assembled_step_3 : OMA.R_Erdos727_erdos_727_variants_k_2_R1.H3 := by
-  exact OMA.QuadraticCarry.H3_of_infinite_passes OMA.QuadraticCarry.infinite_good
-
 end
 
-
--- Exact parent; no new mathematical assumption is introduced.
+open Finset Nat OMA.QuadraticCarry in
 theorem OMA.solution : type_of% @Erdos727.erdos_727.variants.k_2 := by
-  exact OMA.R_Erdos727_erdos_727_variants_k_2_R1.main OMA.assembled_step_1 OMA.assembled_step_2 OMA.assembled_step_3
+  apply infinite_good.mono
+  intro n hn
+  have hC : (2 * n).choose n ≠ 0 := (Nat.choose_pos (by omega)).ne'
+  have hd : ((n + 1) * (n + 2)) ^ 2 ∣ (2 * n).choose n := by
+    apply (Nat.factorization_prime_le_iff_dvd (by positivity) hC).mp
+    intro p hp
+    rw [Nat.factorization_pow]
+    simp only [Finsupp.smul_apply, smul_eq_mul]
+    by_cases h : p ∈ ((n + 1) * (n + 2)).primeFactors
+    · rw [Nat.factorization_choose hp (by omega) (Nat.lt_succ_self _)]
+      simpa [carries, show 2 * n - n = n by omega, ← two_mul] using hn.2 p h
+    · have hnd : ¬ p ∣ (n + 1) * (n + 2) := fun hd =>
+        h (Nat.mem_primeFactors.mpr ⟨hp, hd, by positivity⟩)
+      rw [Nat.factorization_eq_zero_of_not_dvd hnd]
+      simp
+  have hfac : (2 * n).factorial = (2 * n).choose n * n.factorial ^ 2 := by
+    have h := Nat.choose_mul_factorial_mul_factorial (show n ≤ 2 * n by omega)
+    rw [show 2 * n - n = n by omega] at h
+    rw [← h]
+    ring
+  change (n + 2).factorial ^ 2 ∣ (2 * n).factorial
+  rw [hfac, show n + 2 = n + 1 + 1 from rfl, Nat.factorial_succ, Nat.factorial_succ]
+  convert Nat.mul_dvd_mul_right hd (n.factorial ^ 2) using 1
+  ring
