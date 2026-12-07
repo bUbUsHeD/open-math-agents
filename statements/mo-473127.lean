@@ -14,7 +14,7 @@ tested against all smooth functions with compact support inside the domain.
 namespace OMA.S_mo_473127
 
 open MeasureTheory
-open scoped BigOperators ENNReal
+open scoped BigOperators ENNReal ContDiff
 
 abbrev E (d : ℕ) := EuclideanSpace ℝ (Fin d)
 
@@ -27,7 +27,7 @@ noncomputable def partialDerivative {d : ℕ} (f : E d → ℝ)
   fderiv ℝ f x (coordinateVector i)
 
 def IsTestFunction {d : ℕ} (Omega : Set (E d)) (phi : E d → ℝ) : Prop :=
-  ContDiff ℝ ⊤ phi ∧ HasCompactSupport phi ∧ tsupport phi ⊆ Omega
+  ContDiff ℝ ∞ phi ∧ HasCompactSupport phi ∧ tsupport phi ⊆ Omega
 
 /-- A locally integrable vector field is the distributional gradient of f. -/
 def IsWeakGradient {d : ℕ} (Omega : Set (E d)) (f : E d → ℝ)
