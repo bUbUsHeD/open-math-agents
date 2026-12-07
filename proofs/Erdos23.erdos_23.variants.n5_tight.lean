@@ -1,5 +1,8 @@
 import FormalConjectures.ErdosProblems.«23»
-import Mathlib.Logic.Equiv.Fin.Basic
+
+/-! First formalization: @Genbox, PR #38. This retains the accepted
+balanced five-cycle blow-up argument and Mike N's shortening, and simplifies
+the final cardinality comparison by applying the finite-set injection bound directly. -/
 
 open SimpleGraph
 
@@ -25,7 +28,6 @@ theorem OMA.solution : type_of% @Erdos23.erdos_23.variants.n5_tight := by
       exact ⟨i, Finset.mem_sdiff.mpr ⟨mem_edgeFinset.mpr (hadj p i), fun h => c.valid (mem_edgeFinset.mp h) hi⟩⟩
     choose idx hidx using om
     convert (by
-      simpa only [Fintype.card_prod, Fintype.card_fin, Fintype.card_coe] using
-        Fintype.card_le_of_injective
-          (fun p => (⟨s(v p (idx p), v p (idx p + 1)), hidx p⟩ : ↥(G.edgeFinset \ H.edgeFinset)))
-          fun _ _ h => hrec (congrArg Subtype.val h))
+      simpa using Finset.card_le_card_of_injOn (s := Finset.univ)
+        (fun p => s(v p (idx p), v p (idx p + 1)))
+        (fun p _ => hidx p) (fun _ _ _ _ h => hrec h))
