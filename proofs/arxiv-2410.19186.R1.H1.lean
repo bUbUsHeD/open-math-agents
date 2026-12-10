@@ -1,341 +1,254 @@
 import OMAReductions.R_arxiv_2410_19186_R1
 
-/-!
-The sufficient direction of the rational-integral classification in
-arXiv:2410.19186. Polynomial substitutions give the four infinite
-families, and the explicit fractions from Table 4 give the other cases.
--/
+namespace Arxiv2410
 
-noncomputable section
+def HasPrimitive (f : RatFunc ℂ) : Prop :=
+  ∃ P Q : Polynomial ℂ, Q ≠ 0 ∧
+    algebraMap (Polynomial ℂ) (RatFunc ℂ) (P.derivative * Q - P * Q.derivative) =
+      f * algebraMap (Polynomial ℂ) (RatFunc ℂ) (Q ^ 2)
 
+noncomputable def integrand (a b c : ℤ) : RatFunc ℂ :=
+  let k : RatFunc ℂ := RatFunc.X
+  (1 - k ^ (2 : ℕ)) ^ a * (1 + k - k ^ (2 : ℕ)) ^ b *
+    (1 - 4 * k - k ^ (2 : ℕ)) ^ c / k ^ (a + b + c + 1)
+
+/- Formal differentiation on fractions is independent of their presentation. -/
+
+private noncomputable abbrev polyMap := algebraMap (Polynomial ℂ) (RatFunc ℂ)
+
+private noncomputable def quotientDerivative (p q : Polynomial ℂ) : RatFunc ℂ :=
+  polyMap (p.derivative * q - p * q.derivative) / polyMap q ^ 2
+
+private noncomputable def rationalDerivative (x : RatFunc ℂ) : RatFunc ℂ :=
+  x.liftOn' quotientDerivative (by
+    intro p q a hq ha
+    simp only [quotientDerivative, Polynomial.derivative_mul, map_sub, map_add, map_mul]
+    field_simp [RatFunc.algebraMap_ne_zero hq, RatFunc.algebraMap_ne_zero ha]
+    ring)
+
+private lemma rationalDerivative_div (p q : Polynomial ℂ) :
+    rationalDerivative (polyMap p / polyMap q) = quotientDerivative p q :=
+  RatFunc.liftOn'_div p q _ (by simp [quotientDerivative]) _
+
+private lemma rationalDerivative_poly (p : Polynomial ℂ) :
+    rationalDerivative (polyMap p) = polyMap p.derivative := by
+  simpa [quotientDerivative] using rationalDerivative_div p 1
+
+private lemma rationalDerivative_mul (x y : RatFunc ℂ) :
+    rationalDerivative (x * y) = x * rationalDerivative y + y * rationalDerivative x := by
+  induction x using RatFunc.induction_on with | _ p q hq =>
+  induction y using RatFunc.induction_on with | _ a b hb =>
+  rw [div_mul_div_comm, ← map_mul, ← map_mul, rationalDerivative_div,
+    rationalDerivative_div, rationalDerivative_div]
+  simp only [quotientDerivative, Polynomial.derivative_mul, map_sub, map_add, map_mul]
+  field_simp [RatFunc.algebraMap_ne_zero hq, RatFunc.algebraMap_ne_zero hb]
+  ring
+
+noncomputable def D : Derivation ℂ (RatFunc ℂ) (RatFunc ℂ) where
+  toFun := rationalDerivative
+  map_add' x y := by
+    induction x using RatFunc.induction_on with | _ p q hq =>
+    induction y using RatFunc.induction_on with | _ a b hb =>
+    rw [div_add_div _ _ (RatFunc.algebraMap_ne_zero hq) (RatFunc.algebraMap_ne_zero hb),
+      ← map_mul, ← map_mul, ← map_add, ← map_mul, rationalDerivative_div,
+      rationalDerivative_div, rationalDerivative_div]
+    simp only [quotientDerivative, Polynomial.derivative_mul,
+      map_sub, map_add, map_mul]
+    field_simp [RatFunc.algebraMap_ne_zero hq, RatFunc.algebraMap_ne_zero hb]
+    ring
+  map_smul' r x := by
+    simp only [Algebra.smul_def, RingHom.id_apply, rationalDerivative_mul,
+      RatFunc.algebraMap_eq_C, ← RatFunc.algebraMap_C, rationalDerivative_poly,
+      Polynomial.derivative_C, map_zero, mul_zero, add_zero]
+  map_one_eq_zero' := by simpa using rationalDerivative_poly 1
+  leibniz' := rationalDerivative_mul
+
+lemma DX : D RatFunc.X = 1 := by
+  simpa [D] using rationalDerivative_poly Polynomial.X
+
+lemma derivPrimitive {p f : RatFunc ℂ} (h : D p = f) : HasPrimitive f := by
+  refine ⟨p.num, p.denom, RatFunc.denom_ne_zero p, ?_⟩
+  change rationalDerivative p = f at h
+  rw [← RatFunc.num_div_denom p, rationalDerivative_div, quotientDerivative,
+    div_eq_iff (pow_ne_zero 2 (RatFunc.algebraMap_ne_zero (RatFunc.denom_ne_zero p)))] at h
+  simpa only [map_pow] using h
+
+section
 open Polynomial
 
-private abbrev Pol := Polynomial ℂ
-private abbrev RF := RatFunc ℂ
-private abbrev liftP : Pol →+* RF := algebraMap Pol RF
-private abbrev liftC : ℂ →+* RF := algebraMap ℂ RF
+private lemma primitivePolynomial (p : Polynomial ℂ) :
+    ∃ q : Polynomial ℂ, q.derivative = p := by
+  induction p using Polynomial.induction_on' with
+  | add p q hp hq =>
+    obtain ⟨g, rfl⟩ := hp
+    obtain ⟨h, rfl⟩ := hq
+    exact ⟨g + h, Polynomial.derivative_add⟩
+  | monomial n c =>
+    refine ⟨monomial (n + 1) (c / (n + 1)), ?_⟩
+    rw [derivative_monomial_succ, div_mul_cancel₀ _ (by exact_mod_cast Nat.succ_ne_zero n)]
 
-private def fracD (p q : Pol) : RF :=
-  liftP (p.derivative * q - p * q.derivative) / (liftP q) ^ 2
+variable (d : Derivation ℂ (RatFunc ℂ) (RatFunc ℂ))
 
-private theorem fracD_scale (p q s : Pol) (hq : q ≠ 0) (hs : s ≠ 0) :
-    fracD (p * s) (q * s) = fracD p q := by
-  simp only [fracD, derivative_mul, map_mul, map_sub, map_add]
-  field_simp [RatFunc.algebraMap_ne_zero hq, RatFunc.algebraMap_ne_zero hs]; ring
+/-- Integrate an odd power of a quotient when the squared quotient is quadratic
+in a new variable and the remaining linear factor supplies its derivative. -/
+private lemma oddRatio (y s t : RatFunc ℂ) (a b w : ℂ) (m : ℕ)
+    (hsq : (s / t) ^ 2 = algebraMap ℂ _ a * y ^ 2 + algebraMap ℂ _ b)
+    (hlin : s / t ^ 2 = algebraMap ℂ _ w * d y) :
+    ∃ g, d g = s ^ (2 * m + 1) / t ^ (2 * m + 2) := by
+  obtain ⟨q, hq⟩ := primitivePolynomial (C w * (C a * X ^ 2 + C b) ^ m)
+  refine ⟨aeval y q, ?_⟩
+  rw [d.map_aeval, hq]
+  simp only [map_mul, map_pow, map_add, aeval_C, aeval_X, smul_eq_mul, ← hsq]
+  rw [mul_right_comm, ← hlin, div_pow, div_pow, ← pow_mul, ← pow_mul, div_mul_div_comm]
+  congr 1 <;> rw [pow_add] <;> ring
 
-private def D (u : RF) : RF := fracD u.num u.denom
+variable {x : RatFunc ℂ} (hx : d x = 1)
+include hx
 
-private theorem D_div (p q : Pol) (hq : q ≠ 0) :
-    D (liftP p / liftP q) = fracD p q := by
-  let u := liftP p / liftP q
-  have hu := (RatFunc.num_mul_eq_mul_denom_iff (x := u) hq).mpr rfl
-  change fracD u.num u.denom = fracD p q
-  calc
-    fracD u.num u.denom = fracD (u.num * q) (u.denom * q) :=
-      (fracD_scale _ _ _ u.denom_ne_zero hq).symm
-    _ = fracD (p * u.denom) (q * u.denom) := by rw [hu, mul_comm u.denom q]
-    _ = fracD p q := fracD_scale _ _ _ hq u.denom_ne_zero
-
-private theorem D_add (u v : RF) : D (u + v) = D u + D v := by
-  induction u using RatFunc.induction_on with
-  | _ p q hq =>
-    induction v using RatFunc.induction_on with
-    | _ r s hs =>
-      have hq' := RatFunc.algebraMap_ne_zero hq
-      have hs' := RatFunc.algebraMap_ne_zero hs
-      have h : liftP p / liftP q + liftP r / liftP s =
-          liftP (p * s + r * q) / liftP (q * s) := by
-        simp only [map_add, map_mul]
-        rw [div_add_div _ _ hq' hs', mul_comm (liftP q) (liftP r)]
-      rw [h, D_div _ _ (mul_ne_zero hq hs), D_div _ _ hq, D_div _ _ hs]
-      simp only [fracD, derivative_mul, map_mul, map_sub, map_add]
-      field_simp [hq', hs']; ring
-
-private theorem D_mul (u v : RF) : D (u * v) = D u * v + u * D v := by
-  induction u using RatFunc.induction_on with
-  | _ p q hq =>
-    induction v using RatFunc.induction_on with
-    | _ r s hs =>
-      have h : liftP p / liftP q * (liftP r / liftP s) =
-          liftP (p * r) / liftP (q * s) := by simp [div_mul_div_comm]
-      rw [h, D_div _ _ (mul_ne_zero hq hs), D_div _ _ hq, D_div _ _ hs]
-      simp only [fracD, derivative_mul, map_mul, map_sub, map_add]
-      field_simp [RatFunc.algebraMap_ne_zero hq, RatFunc.algebraMap_ne_zero hs]; ring
-
-private theorem D_poly (p : Pol) : D (liftP p) = liftP p.derivative := by
-  simpa [fracD] using D_div p 1 one_ne_zero
-
-private theorem D_const (a : ℂ) : D (liftC a) = 0 := by
-  simpa [RatFunc.algebraMap_C, ← RatFunc.algebraMap_eq_C] using D_poly (Polynomial.C a)
-
-private theorem D_pow_succ (u : RF) (n : ℕ) :
-    D (u ^ (n + 1)) = (n + 1 : RF) * u ^ n * D u := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [pow_succ u (n + 1), D_mul, ih, pow_succ u n, Nat.cast_succ]
+lemma familyX (m : ℕ) :
+    ∃ p, d p = (1 - x ^ 2) ^ (2 * m + 1) / x ^ (2 * m + 2) := by
+  by_cases h : x = 0
+  · exact ⟨0, by simp [h]⟩
+  apply oddRatio d ((1 + x ^ 2) / x) _ _ 1 (-4) (-1)
+  · simp only [map_ofNat, map_neg, map_one]
+    field_simp [h]
+    ring
+  · simp only [map_neg, map_one]
+    simp [Derivation.leibniz_div, smul_eq_mul, nsmul_eq_mul, hx]
+    field_simp [h]
     ring
 
-private theorem chain_aeval (p : Pol) (u : RF) :
-    D (aeval u p) = aeval u p.derivative * D u := by
-  refine p.induction_on' ?_ ?_
-  · intro p q hp hq
-    rw [map_add, D_add, hp, hq, derivative_add, map_add, add_mul]
-  · intro n a
-    cases n with
-    | zero =>
-      rw [Polynomial.aeval_monomial, pow_zero, mul_one, D_const]
-      simp
-    | succ n =>
-      simp only [Polynomial.aeval_monomial, D_mul, D_const,
-        zero_mul, zero_add, D_pow_succ, derivative_monomial_succ, map_mul, map_add,
-        map_natCast, map_one]
-      ring
-
-private theorem derivative_surjective (p : Pol) :
-    ∃ q : Pol, q.derivative = p := by
-  refine p.induction_on' ?_ ?_
-  · rintro p q ⟨P, hP⟩ ⟨Q, hQ⟩
-    exact ⟨P + Q, by rw [derivative_add, hP, hQ]⟩
-  · intro n a
-    refine ⟨monomial (n + 1) (a / (n + 1 : ℂ)), ?_⟩
-    rw [derivative_monomial_succ, div_mul_cancel₀ _ (by exact_mod_cast n.succ_ne_zero)]
-
-private def Primitive (f : RF) : Prop := ∃ u : RF, D u = f
-
-private theorem primitive_aeval (p : Pol) (s : RF) :
-    Primitive (aeval s p * D s) := by
-  obtain ⟨q, hq⟩ := derivative_surjective p
-  exact ⟨aeval s q, by rw [chain_aeval, hq]⟩
-
-private theorem primitive_witness {f : RF} (hf : Primitive f) :
-    ∃ p q : Pol, q ≠ 0 ∧
-      liftP (p.derivative * q - p * q.derivative) = f * liftP (q ^ 2) := by
-  obtain ⟨u, hu⟩ := hf
-  refine ⟨u.num, u.denom, u.denom_ne_zero, ?_⟩
-  rw [map_pow]
-  exact (div_eq_iff (pow_ne_zero _ (RatFunc.algebraMap_ne_zero u.denom_ne_zero))).mp hu
-
-private abbrev xp : Pol := Polynomial.X
-private abbrev x : RF := RatFunc.X
-
-private def quadraticA : Pol := 1 - xp ^ 2
-private def quadraticB : Pol := 1 + xp - xp ^ 2
-private def quadraticC : Pol := 1 - 4 * xp - xp ^ 2
-private def quadraticPlus : Pol := 1 + xp ^ 2
-
-private abbrev aR : RF := 1 - x ^ 2
-private abbrev bR : RF := 1 + x - x ^ 2
-private abbrev cR : RF := 1 - 4 * x - x ^ 2
-
-private theorem image_A : liftP quadraticA = aR := by simp [quadraticA]
-private theorem image_B : liftP quadraticB = bR := by simp [quadraticB]
-private theorem image_C : liftP quadraticC = cR := by
-  rw [quadraticC, map_sub, map_sub, map_one, map_mul, map_pow,
-    RatFunc.algebraMap_X, _root_.map_ofNat liftP 4]
-private theorem image_plus : liftP quadraticPlus = 1 + x ^ 2 := by simp [quadraticPlus]
-
-private theorem quadraticA_ne : quadraticA ≠ 0 := by
-  intro h
-  have h0 := congrArg (Polynomial.eval (0 : ℂ)) h
-  simp [quadraticA] at h0
-
-private theorem quadraticB_ne : quadraticB ≠ 0 := by
-  intro h
-  have h0 := congrArg (Polynomial.eval (0 : ℂ)) h
-  simp [quadraticB] at h0
-
-private theorem quadraticC_ne : quadraticC ≠ 0 := by
-  intro h
-  have h0 := congrArg (Polynomial.eval (0 : ℂ)) h
-  simp [quadraticC] at h0
-
-private theorem aR_ne : aR ≠ 0 := image_A ▸ RatFunc.algebraMap_ne_zero quadraticA_ne
-private theorem bR_ne : bR ≠ 0 := image_B ▸ RatFunc.algebraMap_ne_zero quadraticB_ne
-private theorem cR_ne : cR ≠ 0 := image_C ▸ RatFunc.algebraMap_ne_zero quadraticC_ne
-
-/-- The derivative of the substitution has the first-power numerator. The
-rest of the integrand is a power of a polynomial in that substitution. -/
-private theorem integrate_family (u v s : RF) (poly : Pol) (c : ℂ) (hc : c ≠ 0)
-    (hd : D s = liftC c * (u / v ^ 2))
-    (hv : aeval s poly = u ^ 2 / v ^ 2) (m : ℕ) :
-    Primitive (u ^ (2 * m + 1) / v ^ (2 * m + 2)) := by
-  have h := primitive_aeval (Polynomial.C c⁻¹ * poly ^ m) s
-  have hc' : liftC c⁻¹ * liftC c = 1 := by rw [← map_mul, inv_mul_cancel₀ hc, map_one]
-  have heq : aeval s (Polynomial.C c⁻¹ * poly ^ m) * D s =
-      u ^ (2 * m + 1) / v ^ (2 * m + 2) := calc
-    _ = (liftC c⁻¹ * liftC c) * ((u ^ 2 / v ^ 2) ^ m * (u / v ^ 2)) := by
-      simp only [map_mul, map_pow, Polynomial.aeval_C, hd, hv]
-      ring
-    _ = _ := by
-      rw [hc', one_mul, div_pow, div_mul_div_comm, ← pow_mul, ← pow_mul,
-        pow_add u (2 * m) 1, pow_add v (2 * m) 2, pow_one]
-  exact heq ▸ h
-
-private theorem family_one (m : ℕ) :
-    Primitive (cR ^ (2 * m + 1) / bR ^ (2 * m + 2)) := by
-  apply integrate_family cR bR (liftP quadraticPlus / liftP quadraticB)
-    (5 * xp ^ 2 - 4) (-1) (by norm_num)
-  · have h : quadraticPlus.derivative * quadraticB -
-        quadraticPlus * quadraticB.derivative = -quadraticC := by
-      simp [quadraticPlus, quadraticB, quadraticC, derivative_sub, derivative_add,
-        derivative_sq, C_ofNat]
-      ring
-    rw [D_div _ _ quadraticB_ne, fracD, h, map_neg, image_B, image_C]
-    rw [show liftC (-1) = -1 by simp]
+lemma familyA (m : ℕ) :
+    ∃ p, d p = x ^ (2 * m + 1) / (1 - x ^ 2) ^ (2 * m + 2) := by
+  by_cases h : 1 - x ^ 2 = 0
+  · exact ⟨0, by simp [h]⟩
+  apply oddRatio d ((1 + x ^ 2) / (1 - x ^ 2)) _ _ (1/4) (-1/4) (1/4)
+  · simp only [map_ofNat, map_div₀, map_neg, map_one]
+    field_simp [h]
     ring
-  · simp only [image_B, image_plus, map_sub, map_mul, map_pow, map_ofNat, aeval_X]
-    field_simp [bR_ne]; ring
-
-private theorem family_two (m : ℕ) :
-    Primitive (aR ^ (2 * m + 1) / x ^ (2 * m + 2)) := by
-  apply integrate_family aR x (liftP quadraticPlus / liftP xp) (xp ^ 2 - 4)
-    (-1) (by norm_num)
-  · have h : quadraticPlus.derivative * xp -
-        quadraticPlus * xp.derivative = -quadraticA := by
-      simp [quadraticPlus, quadraticA, derivative_add, derivative_sq, C_ofNat]
-      ring
-    rw [D_div _ _ Polynomial.X_ne_zero, fracD, h, map_neg, image_A, RatFunc.algebraMap_X]
-    rw [show liftC (-1) = -1 by simp]
+  · simp only [map_ofNat, map_div₀, map_one]
+    norm_num [Derivation.leibniz_div, smul_eq_mul, nsmul_eq_mul, hx]
+    field_simp [h]
     ring
-  · simp only [image_plus, RatFunc.algebraMap_X, map_sub, map_pow, map_ofNat, aeval_X]
-    field_simp [RatFunc.X_ne_zero]; ring
 
-private theorem family_three (m : ℕ) :
-    Primitive (x ^ (2 * m + 1) / aR ^ (2 * m + 2)) := by
-  apply integrate_family x aR (liftP 1 / liftP quadraticA) (xp ^ 2 - xp)
-    2 (by norm_num)
-  · have h : (1 : Pol).derivative * quadraticA -
-        (1 : Pol) * quadraticA.derivative = 2 * xp := by
-      simp [quadraticA, derivative_sub, derivative_sq, C_ofNat]
-    rw [D_div _ _ quadraticA_ne, fracD, h, map_mul, image_A, RatFunc.algebraMap_X]
-    rw [_root_.map_ofNat liftP 2, _root_.map_ofNat liftC 2, mul_div_assoc]
-  · simp only [image_A, map_one, map_sub, map_pow, aeval_X]
-    field_simp [aR_ne]; ring
+lemma familyB (m : ℕ) :
+    ∃ p, d p = (1 - 4 * x - x ^ 2) ^ (2 * m + 1) / (1 + x - x ^ 2) ^ (2 * m + 2) := by
+  by_cases h : 1 + x - x ^ 2 = 0
+  · exact ⟨0, by simp [h]⟩
+  apply oddRatio d ((1 + x ^ 2) / (1 + x - x ^ 2)) _ _ 5 (-4) (-1)
+  · simp only [map_ofNat, map_neg]
+    field_simp [h]
+    ring
+  · simp only [map_neg, map_one]
+    norm_num [Derivation.leibniz_div, smul_eq_mul, nsmul_eq_mul, hx]
+    field_simp [h]
+    ring
 
-private theorem family_four (m : ℕ) :
-    Primitive (bR ^ (2 * m + 1) / cR ^ (2 * m + 2)) := by
-  apply integrate_family bR cR (liftP quadraticPlus / liftP quadraticC)
-    (Polynomial.C (5 / 4 : ℂ) * xp ^ 2 - Polynomial.C (1 / 4 : ℂ))
-    4 (by norm_num)
-  · have h : quadraticPlus.derivative * quadraticC -
-        quadraticPlus * quadraticC.derivative = 4 * quadraticB := by
-      simp [quadraticPlus, quadraticB, quadraticC, derivative_sub, derivative_add,
-        derivative_sq, derivative_mul, C_ofNat]
-      ring
-    rw [D_div _ _ quadraticC_ne, fracD, h, map_mul, image_B, image_C]
-    rw [_root_.map_ofNat liftP 4, _root_.map_ofNat liftC 4, mul_div_assoc]
-  · simp only [image_C, image_plus, map_sub, map_mul, map_pow, aeval_X, aeval_C,
-      map_div₀, map_ofNat, map_one]
-    field_simp [cR_ne]; ring
+lemma familyC (m : ℕ) :
+    ∃ p, d p = (1 + x - x ^ 2) ^ (2 * m + 1) / (1 - 4 * x - x ^ 2) ^ (2 * m + 2) := by
+  by_cases h : 1 - 4 * x - x ^ 2 = 0
+  · exact ⟨0, by simp [h]⟩
+  apply oddRatio d ((1 + x ^ 2) / (1 - 4 * x - x ^ 2)) _ _ (5/4) (-1/4) (1/4)
+  · simp only [map_ofNat, map_div₀, map_neg, map_one]
+    have e : 4 * (1 + x - x ^ 2) ^ 2 = 5 * (1 + x ^ 2) ^ 2 - (1 - 4 * x - x ^ 2) ^ 2 := by ring
+    generalize 1 - 4 * x - x ^ 2 = t at h e ⊢
+    field_simp [h]
+    linear_combination e
+  · have hfour : d 4 = 0 := d.map_natCast 4
+    simp only [map_ofNat, map_div₀, map_one]
+    norm_num [Derivation.leibniz_div, smul_eq_mul, nsmul_eq_mul, hx, hfour]
+    field_simp [h]
+    ring
 
-private def integrand (a b c : ℤ) : RF :=
-  aR ^ a * bR ^ b * cR ^ c / x ^ (a + b + c + 1)
+end
 
-private theorem positive_exponent (m : ℕ) :
-    2 * (m : ℤ) + 1 = ((2 * m + 1 : ℕ) : ℤ) := by push_cast; rfl
+section
+open Polynomial
 
-private theorem negative_exponent (m : ℕ) :
-    -2 * (m : ℤ) - 2 = -((2 * m + 2 : ℕ) : ℤ) := by push_cast; ring
+/- The eight exceptional triples have explicit polynomial certificates. -/
 
-private theorem parameter_one (m : ℕ) :
-    Primitive (integrand 0 (-2 * (m : ℤ) - 2) (2 * (m : ℤ) + 1)) := by
-  have he : (0 : ℤ) + (-2 * (m : ℤ) - 2) + (2 * (m : ℤ) + 1) + 1 = 0 := by ring
-  unfold integrand
-  rw [he, positive_exponent, negative_exponent, zpow_zero, one_mul, zpow_zero, div_one,
-    zpow_neg, zpow_natCast, zpow_natCast, mul_comm, ← div_eq_mul_inv]
-  exact family_one m
+private theorem sporadic_nonzero (p : Polynomial ℂ) (y : RatFunc ℂ)
+    (hy : algebraMap (Polynomial ℂ) (RatFunc ℂ) p = y) (h : p.eval 2 ≠ 0) : y ≠ 0 :=
+  hy ▸ RatFunc.algebraMap_ne_zero (fun e => h (by simp [e]))
 
-private theorem parameter_two (m : ℕ) :
-    Primitive (integrand (2 * (m : ℤ) + 1) 0 0) := by
-  have he : (2 * (m : ℤ) + 1) + 0 + 0 + 1 = ((2 * m + 2 : ℕ) : ℤ) := by push_cast; ring
-  unfold integrand
-  rw [he, positive_exponent, zpow_zero, mul_one, zpow_zero, mul_one, zpow_natCast,
-    zpow_natCast]
-  exact family_two m
+private theorem sporadic {a b c : ℤ}
+    (h : (a, b, c) ∈ ([(1, -4, 0), (0, 2, 1), (-4, 1, 2), (2, 0, -4),
+      (0, -5, 1), (1, 3, 0), (-5, 0, 3), (3, 1, -5)] : List (ℤ × ℤ × ℤ))) :
+    HasPrimitive (integrand a b c) := by
+  suffices H : HasPrimitive (integrand 1 (-4) 0) ∧
+      HasPrimitive (integrand 0 2 1) ∧
+      HasPrimitive (integrand (-4) 1 2) ∧
+      HasPrimitive (integrand 2 0 (-4)) ∧
+      HasPrimitive (integrand 0 (-5) 1) ∧
+      HasPrimitive (integrand 1 3 0) ∧
+      HasPrimitive (integrand (-5) 0 3) ∧
+      HasPrimitive (integrand 3 1 (-5)) by
+    rcases H with ⟨h₁, h₂, h₃, h₄, h₅, h₆, h₇, h₈⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false, Prod.mk.injEq] at h
+    rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ |
+      ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ <;> assumption
+  have hA := sporadic_nonzero (1 - X ^ 2) (1 - RatFunc.X ^ 2) (by simp) (by norm_num)
+  have hB := sporadic_nonzero (1 + X - X ^ 2) (1 + RatFunc.X - RatFunc.X ^ 2)
+    (by simp) (by norm_num)
+  have hC := sporadic_nonzero (1 - 4 * X - X ^ 2) (1 - 4 * RatFunc.X - RatFunc.X ^ 2)
+    (by simp [map_ofNat]) (by norm_num)
+  refine ⟨⟨2 + 6 * X - 5 * X ^ 3, 15 * (1 + X - X ^ 2) ^ 3, ?_, ?_⟩,
+    ⟨-1 + 3 * X + 30 * X ^ 2 + 30 * X ^ 4 - 3 * X ^ 5 - X ^ 6, 3 * X ^ 3, ?_, ?_⟩,
+    ⟨-29 + 6 * X + 66 * X ^ 2 - 21 * X ^ 4 - 6 * X ^ 5, 6 * (1 - X ^ 2) ^ 3, ?_, ?_⟩,
+    ⟨-1 + 12 * X - 30 * X ^ 2 + 20 * X ^ 3 + 15 * X ^ 4, 30 * (1 - 4 * X - X ^ 2) ^ 3, ?_, ?_⟩,
+    ⟨2 + 8 * X + 4 * X ^ 2 - 16 * X ^ 3 - 5 * X ^ 4, 20 * (1 + X - X ^ 2) ^ 4, ?_, ?_⟩,
+    ⟨-1 - 4 * X + 2 * X ^ 2 + 32 * X ^ 3 + 32 * X ^ 5 - 2 * X ^ 6 - 4 * X ^ 7 + X ^ 8, 4 * X ^ 4, ?_, ?_⟩,
+    ⟨-7 + 29 * X ^ 2 - 8 * X ^ 3 - 21 * X ^ 4 - 8 * X ^ 5 - X ^ 6, 2 * (1 - X ^ 2) ^ 4, ?_, ?_⟩,
+    ⟨1 - 6 * X + 37 * X ^ 2 - 98 * X ^ 3 + 35 * X ^ 4 + 110 * X ^ 5 + 55 * X ^ 6 + 10 * X ^ 7, 10 * (1 - 4 * X - X ^ 2) ^ 4, ?_, ?_⟩⟩
+  all_goals first
+    | (intro hQ; have e := congrArg (Polynomial.eval (2 : ℂ)) hQ; norm_num at e)
+    | (norm_num [integrand, Polynomial.derivative_pow, Polynomial.derivative_mul, map_ofNat]
+       field_simp [hA, hB, hC, RatFunc.X_ne_zero]
+       ring)
 
-private theorem parameter_three (m : ℕ) :
-    Primitive (integrand (-2 * (m : ℤ) - 2) 0 0) := by
-  have he : (-2 * (m : ℤ) - 2) + 0 + 0 + 1 = -((2 * m + 1 : ℕ) : ℤ) := by push_cast; ring
-  unfold integrand
-  rw [he, negative_exponent, zpow_zero, mul_one, zpow_zero, mul_one, zpow_neg, zpow_neg,
-    zpow_natCast, zpow_natCast, div_inv_eq_mul, mul_comm, ← div_eq_mul_inv]
-  exact family_three m
+end
 
-private theorem parameter_four (m : ℕ) :
-    Primitive (integrand 0 (2 * (m : ℤ) + 1) (-2 * (m : ℤ) - 2)) := by
-  have he : (0 : ℤ) + (2 * (m : ℤ) + 1) + (-2 * (m : ℤ) - 2) + 1 = 0 := by ring
-  unfold integrand
-  rw [he, positive_exponent, negative_exponent, zpow_zero, one_mul, zpow_zero, div_one,
-    zpow_neg, zpow_natCast, zpow_natCast, ← div_eq_mul_inv]
-  exact family_four m
+private theorem families (m : ℕ) :
+    HasPrimitive (integrand 0 (-2 * m - 2) (2 * m + 1)) ∧
+    HasPrimitive (integrand (2 * m + 1) 0 0) ∧
+    HasPrimitive (integrand (-2 * m - 2) 0 0) ∧
+    HasPrimitive (integrand 0 (2 * m + 1) (-2 * m - 2)) := by
+  let n := 2 * m + 1
+  have hp : 2 * (m : ℤ) + 1 = (n : ℤ) := by rfl
+  have hn : -2 * (m : ℤ) - 2 = -((n + 1 : ℕ) : ℤ) := by dsimp [n]; omega
+  have hb : -((n + 1 : ℕ) : ℤ) + n + 1 = 0 := by omega
+  have hc : (n : ℤ) + -((n + 1 : ℕ) : ℤ) + 1 = 0 := by omega
+  have ha : -((n + 1 : ℕ) : ℤ) + 1 = -n := by omega
+  have hx : (n : ℤ) + 1 = ((n + 1 : ℕ) : ℤ) := by omega
+  simp only [integrand, hp, hn, zero_add, add_zero, zpow_zero, one_mul, mul_one,
+    hb, hc, ha, hx, div_one, zpow_neg, zpow_natCast, div_inv_eq_mul]
+  have primitive {f : RatFunc ℂ} (h : ∃ p, D p = f) : HasPrimitive f := h.elim fun _ => derivPrimitive
+  exact ⟨by simpa only [div_eq_mul_inv, mul_comm, n] using primitive (familyB D DX m),
+    primitive (familyX D DX m),
+    by simpa only [div_eq_mul_inv, mul_comm, n] using primitive (familyA D DX m),
+    by simpa only [div_eq_mul_inv, mul_comm, n] using primitive (familyC D DX m)⟩
 
-private theorem primitive_frac (f : RF) (p q : Pol) (hq : q ≠ 0)
-    (h : fracD p q = f) : Primitive f :=
-  ⟨liftP p / liftP q, (D_div p q hq).trans h⟩
+end Arxiv2410
 
-private abbrev listedTriples : List (ℤ × ℤ × ℤ) :=
-  [(0, -2, 1), (1, 0, 0), (-2, 0, 0), (0, 1, -2), (1, -4, 0), (0, 2, 1),
-    (-4, 1, 2), (2, 0, -4), (0, -5, 1), (1, 3, 0), (-5, 0, 3), (3, 1, -5)]
-
-/-- The finite cases use the explicit fractions in Table 4 of Cooper, Huber
-and Opoku, *Ramanujan–Fine integrals for level 10*, arXiv:2410.19186. -/
-private theorem finite_cases (a b c : ℤ) (h : (a, b, c) ∈ listedTriples) :
-    Primitive (integrand a b c) := by
-  simp only [listedTriples, List.mem_cons, List.not_mem_nil, or_false] at h
-  rcases h with h | h | h | h | h | h | h | h | h | h | h | h
-  all_goals
-    rcases Prod.mk.inj h with ⟨rfl, hbc⟩
-    rcases Prod.mk.inj hbc with ⟨rfl, rfl⟩
-  all_goals
-    first
-    | exact (parameter_one 0 : Primitive (integrand 0 (-2) 1))
-    | exact (parameter_two 0 : Primitive (integrand 1 0 0))
-    | exact (parameter_three 0 : Primitive (integrand (-2) 0 0))
-    | exact (parameter_four 0 : Primitive (integrand 0 1 (-2)))
-    | apply primitive_frac (integrand 1 (-4) 0) (2 + 6 * xp - 5 * xp ^ 3)
-        (15 * quadraticB ^ 3) (mul_ne_zero (by norm_num) (pow_ne_zero _ quadraticB_ne))
-    | apply primitive_frac (integrand 0 2 1)
-        (-(1 + xp ^ 2) * (1 - 3 * xp - 31 * xp ^ 2 + 3 * xp ^ 3 + xp ^ 4))
-        (3 * xp ^ 3) (mul_ne_zero (by norm_num) (pow_ne_zero _ Polynomial.X_ne_zero))
-    | apply primitive_frac (integrand (-4) 1 2)
-        (-29 + 6 * xp + 66 * xp ^ 2 - 21 * xp ^ 4 - 6 * xp ^ 5)
-        (6 * quadraticA ^ 3) (mul_ne_zero (by norm_num) (pow_ne_zero _ quadraticA_ne))
-    | apply primitive_frac (integrand 2 0 (-4))
-        (-1 + 12 * xp - 30 * xp ^ 2 + 20 * xp ^ 3 + 15 * xp ^ 4)
-        (30 * quadraticC ^ 3) (mul_ne_zero (by norm_num) (pow_ne_zero _ quadraticC_ne))
-    | apply primitive_frac (integrand 0 (-5) 1)
-        (2 + 8 * xp + 4 * xp ^ 2 - 16 * xp ^ 3 - 5 * xp ^ 4)
-        (20 * quadraticB ^ 4) (mul_ne_zero (by norm_num) (pow_ne_zero _ quadraticB_ne))
-    | apply primitive_frac (integrand 1 3 0)
-        (-(1 + xp ^ 2) * (1 + 4 * xp - 3 * xp ^ 2 - 36 * xp ^ 3 +
-          3 * xp ^ 4 + 4 * xp ^ 5 - xp ^ 6))
-        (4 * xp ^ 4) (mul_ne_zero (by norm_num) (pow_ne_zero _ Polynomial.X_ne_zero))
-    | apply primitive_frac (integrand (-5) 0 3)
-        (-7 + 29 * xp ^ 2 - 8 * xp ^ 3 - 21 * xp ^ 4 - 8 * xp ^ 5 - xp ^ 6)
-        (2 * quadraticA ^ 4) (mul_ne_zero (by norm_num) (pow_ne_zero _ quadraticA_ne))
-    | apply primitive_frac (integrand 3 1 (-5))
-        (1 - 6 * xp + 37 * xp ^ 2 - 98 * xp ^ 3 + 35 * xp ^ 4 + 110 * xp ^ 5 +
-          55 * xp ^ 6 + 10 * xp ^ 7)
-        (10 * quadraticC ^ 4) (mul_ne_zero (by norm_num) (pow_ne_zero _ quadraticC_ne))
-  all_goals
-    norm_num [integrand, fracD, quadraticA, quadraticB, quadraticC, derivative_mul,
-      derivative_sub, derivative_pow, Polynomial.C_ofNat, zpow_neg, zpow_natCast]
-    simp only [_root_.map_ofNat]
-    field_simp [aR_ne, bR_ne, cR_ne, RatFunc.X_ne_zero]; ring
+open Arxiv2410
 
 theorem OMA.solution : OMA.R_arxiv_2410_19186_R1.H1 := by
   intro a b c
   dsimp only
-  intro hlist
-  apply primitive_witness
-  change Primitive (integrand a b c)
-  rcases hlist with ht | ⟨m, hm⟩
-  · exact finite_cases a b c ht
-  simp only [Prod.mk.injEq] at hm
-  rcases hm with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ |
-    ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
-  · exact parameter_one m
-  · exact parameter_two m
-  · exact parameter_three m
-  · exact parameter_four m
+  intro h
+  change HasPrimitive (integrand a b c)
+  rcases h with h | ⟨m, h⟩
+  · rw [List.mem_cons, List.mem_cons, List.mem_cons, List.mem_cons] at h
+    simp only [Prod.mk.injEq] at h
+    rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | h
+    · exact (families 0).1
+    · exact (families 0).2.1
+    · exact (families 0).2.2.1
+    · exact (families 0).2.2.2
+    · exact sporadic h
+  · simp only [Prod.mk.injEq] at h
+    rcases h with ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩ | ⟨rfl, rfl, rfl⟩
+    · exact (families m).1
+    · exact (families m).2.1
+    · exact (families m).2.2.1
+    · exact (families m).2.2.2

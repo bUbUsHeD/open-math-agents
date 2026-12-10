@@ -1,18 +1,9 @@
 import OMAStatements.S_arxiv_2410_20498
 import Mathlib
 
--- Proposition 3 of arXiv:2410.20498. Grouping the binomial expansion of (1 + w)^d by residues gives
--- sum_a q(a) w^a = (1 + w)^d for a primitive k-th root w. Equal q(a) make the left side vanish,
--- so w = -1 and k divides 2, contradicting k > 2.
-
-namespace OMA.Proof_arxiv_2410_20498
-
 open Finset
 
-theorem main_proof : ∀ k d : ℕ, 2 < k → k ≤ d →
-    ¬ ∀ a < k, ∀ b < k,
-      (∑ i ∈ (Finset.range (d + 1)).filter (fun i => i % k = a), d.choose i) =
-        (∑ i ∈ (Finset.range (d + 1)).filter (fun i => i % k = b), d.choose i) := by
+theorem OMA.solution : type_of% @OMA.S_arxiv_2410_20498.main := by
   intro k d hk hkd hall
   set q : ℕ → ℕ := fun a => ∑ i ∈ (Finset.range (d + 1)).filter (fun i => i % k = a), d.choose i
     with hq
@@ -51,7 +42,3 @@ theorem main_proof : ∀ k d : ℕ, 2 < k → k ≤ d →
   have := Nat.le_of_dvd (by norm_num) h4
   omega
 
-end OMA.Proof_arxiv_2410_20498
-
-open OMA.Proof_arxiv_2410_20498 in
-theorem OMA.solution : type_of% @OMA.S_arxiv_2410_20498.main := main_proof

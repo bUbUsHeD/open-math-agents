@@ -1,90 +1,58 @@
 import OMAStatements.S_mo_33767
 import Mathlib
 
-namespace OMA.S_mo_33767
-
-private theorem w_main :
-    (∀ (G : Type) [Group G] [Finite G] (k : ℕ), Nat.card G = 3 ^ k * 2 →
-      ∃ H : Subgroup G, H.Normal ∧ Nat.card H = 3 ^ k) ∧
-    ¬ ∃ N : Subgroup (Equiv.Perm (Fin 4)), N.Normal ∧ (Nat.card N = 8 ∨ Nat.card N = 3) := by
-  constructor
-  · intro G _ _ k hG
-    have : Fact (Nat.Prime 3) := ⟨by decide⟩
-    obtain ⟨H, hHnat⟩ := Sylow.exists_subgroup_card_pow_prime 3
-      (by rw [hG]; exact dvd_mul_right _ _ : 3 ^ k ∣ Nat.card G)
-    have hind : H.index = 2 := by
-      have hmul := Subgroup.card_mul_index H
-      rw [hHnat, hG] at hmul
-      exact Nat.eq_of_mul_eq_mul_left (pow_pos (by decide : 0 < 3) k) hmul
-    exact ⟨H, Subgroup.normal_of_index_eq_two hind, hHnat⟩
-  · rintro ⟨N, hN, hcard⟩
-    letI : N.Normal := hN
-    classical
-    have hS4 : Nat.card (Equiv.Perm (Fin 4)) = 24 := by
-      rw [Nat.card_eq_fintype_card, Fintype.card_perm, Fintype.card_fin]
-      decide
-    rcases hcard with h8 | h3
-    · have hqcard : Nat.card (Equiv.Perm (Fin 4) ⧸ N) = 3 := by
-        have hmul := Subgroup.card_mul_index N
-        rw [h8, hS4] at hmul
-        have hind : N.index = 3 := by omega
-        rwa [← Subgroup.index_eq_card]
-      have hsub : (Finset.univ.filter fun g : Equiv.Perm (Fin 4) => g ^ 2 = 1) ⊆
-          (Finset.univ.filter fun g : Equiv.Perm (Fin 4) => g ∈ N) := by
-        intro g hg
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hg ⊢
-        let q : Equiv.Perm (Fin 4) ⧸ N := QuotientGroup.mk g
-        have hq2 : q ^ 2 = 1 := by
-          change QuotientGroup.mk (g ^ 2) = 1
-          rw [hg]
-          rfl
-        have hq3 : q ^ 3 = 1 := by
-          have := pow_card_eq_one (x := q)
-          rwa [← Nat.card_eq_fintype_card, hqcard] at this
-        have hq1 : q = 1 := by
-          calc q = q ^ 3 * (q ^ 2)⁻¹ := by group
-            _ = 1 * 1⁻¹ := by rw [hq3, hq2]
-            _ = 1 := by simp
-        exact (QuotientGroup.eq_one_iff g).mp hq1
-      have hle := Finset.card_le_card hsub
-      have h10 : (Finset.univ.filter fun g : Equiv.Perm (Fin 4) => g ^ 2 = 1).card = 10 := by
-        decide
-      have hNcard : (Finset.univ.filter fun g : Equiv.Perm (Fin 4) => g ∈ N).card = 8 := by
-        have : (Finset.univ.filter fun g : Equiv.Perm (Fin 4) => g ∈ N).card = Fintype.card N := by
-          rw [Fintype.card_subtype]
-        rw [this, ← Nat.card_eq_fintype_card, h8]
+theorem OMA.solution : type_of% @OMA.S_mo_33767.main := by
+  have d3 : ∀ c : Equiv.Perm (Fin 4), c ≠ 1 →
+      4 ≤ ((Finset.univ.image fun g : Equiv.Perm (Fin 4) => g * c * g⁻¹) ∪ {1}).card := by
+    decide +kernel
+  have d8 : 9 ≤ (Finset.univ.image fun g : Equiv.Perm (Fin 4) => g ^ 3).card := by
+    decide +kernel
+  have hG : Nat.card (Equiv.Perm (Fin 4)) = 24 := by
+    rw [Nat.card_eq_fintype_card, Fintype.card_perm, Fintype.card_fin]
+    rfl
+  refine ⟨fun G _ _ k hcard => ?_, ?_⟩
+  · have : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
+    obtain ⟨P⟩ : Nonempty (Sylow 3 G) := inferInstance
+    have hP : Nat.card P = 3 ^ k := by
+      rw [Sylow.card_eq_multiplicity, hcard, Nat.factorization_mul (by positivity) (by norm_num),
+        Nat.factorization_pow, Nat.prime_three.factorization, Nat.prime_two.factorization]
+      simp
+    have hidx : (P : Subgroup G).index = 2 := by
+      have h := (P : Subgroup G).card_mul_index
+      rw [hP, hcard] at h
+      have h3 : 0 < 3 ^ k := by positivity
+      exact Nat.eq_of_mul_eq_mul_left h3 h
+    exact ⟨P, Subgroup.normal_of_index_eq_two hidx, hP⟩
+  · rintro ⟨N, hN, h8 | h3⟩
+    · have hidx : N.index = 3 := by
+        have h := N.card_mul_index
+        rw [h8, hG] at h
+        omega
+      have hsub : ((Finset.univ.image fun g : Equiv.Perm (Fin 4) => g ^ 3 :
+          Finset (Equiv.Perm (Fin 4))) : Set (Equiv.Perm (Fin 4))) ⊆ N := by
+        intro x hx
+        simp only [Finset.coe_image, Finset.coe_univ, Set.image_univ, Set.mem_range] at hx
+        obtain ⟨g, rfl⟩ := hx
+        have hq : ((g : Equiv.Perm (Fin 4) ⧸ N)) ^ 3 = 1 := by
+          have := pow_card_eq_one' (G := Equiv.Perm (Fin 4) ⧸ N) (x := (g : Equiv.Perm (Fin 4) ⧸ N))
+          rwa [← Subgroup.index, hidx] at this
+        rw [← QuotientGroup.mk_pow, QuotientGroup.eq_one_iff] at hq
+        exact hq
+      have hle := Set.ncard_le_ncard hsub (Set.toFinite _)
+      rw [Set.ncard_coe_finset, ← Nat.card_coe_set_eq, SetLike.coe_sort_coe, h8] at hle
       omega
-    · have hqcard : Nat.card (Equiv.Perm (Fin 4) ⧸ N) = 8 := by
-        have hmul := Subgroup.card_mul_index N
-        rw [h3, hS4] at hmul
-        have hind : N.index = 8 := by omega
-        rwa [← Subgroup.index_eq_card]
-      have hsub : (Finset.univ.filter fun g : Equiv.Perm (Fin 4) => g ^ 3 = 1) ⊆
-          (Finset.univ.filter fun g : Equiv.Perm (Fin 4) => g ∈ N) := by
-        intro g hg
-        simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hg ⊢
-        let q : Equiv.Perm (Fin 4) ⧸ N := QuotientGroup.mk g
-        have hq3 : q ^ 3 = 1 := by
-          change QuotientGroup.mk (g ^ 3) = 1
-          rw [hg]
-          rfl
-        have hq8 : q ^ 8 = 1 := by
-          have := pow_card_eq_one (x := q)
-          rwa [← Nat.card_eq_fintype_card, hqcard] at this
-        have hq1 : q = 1 := by
-          calc q = (q ^ 3) ^ 3 * (q ^ 8)⁻¹ := by group
-            _ = 1 ^ 3 * 1⁻¹ := by rw [hq3, hq8]
-            _ = 1 := by simp
-        exact (QuotientGroup.eq_one_iff g).mp hq1
-      have hle := Finset.card_le_card hsub
-      have h9 : (Finset.univ.filter fun g : Equiv.Perm (Fin 4) => g ^ 3 = 1).card = 9 := by
-        decide
-      have hNcard : (Finset.univ.filter fun g : Equiv.Perm (Fin 4) => g ∈ N).card = 3 := by
-        have : (Finset.univ.filter fun g : Equiv.Perm (Fin 4) => g ∈ N).card = Fintype.card N := by
-          rw [Fintype.card_subtype]
-        rw [this, ← Nat.card_eq_fintype_card, h3]
+    · rcases N.bot_or_exists_ne_one with hbot | ⟨c, hc, hc1⟩
+      · rw [hbot, Subgroup.card_bot] at h3
+        omega
+      have hsub : (((Finset.univ.image fun g : Equiv.Perm (Fin 4) => g * c * g⁻¹) ∪ {1} :
+          Finset (Equiv.Perm (Fin 4))) : Set (Equiv.Perm (Fin 4))) ⊆ N := by
+        intro x hx
+        simp only [Finset.coe_union, Finset.coe_image, Finset.coe_univ, Set.image_univ,
+          Finset.coe_singleton, Set.mem_union, Set.mem_range, Set.mem_singleton_iff] at hx
+        rcases hx with ⟨g, rfl⟩ | rfl
+        · exact hN.conj_mem c hc g
+        · exact N.one_mem
+      have hle := Set.ncard_le_ncard hsub (Set.toFinite _)
+      rw [Set.ncard_coe_finset, ← Nat.card_coe_set_eq, SetLike.coe_sort_coe, h3] at hle
+      have := d3 c hc1
       omega
-
-end OMA.S_mo_33767
-
-theorem OMA.solution : type_of% @OMA.S_mo_33767.main := OMA.S_mo_33767.w_main

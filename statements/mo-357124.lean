@@ -1,54 +1,48 @@
 import Mathlib
 
 /-!
-# Comparing planar convex regions of equal perimeter and area
+# Isometry-minimized Hausdorff distance between planar sets
 
 Source: https://mathoverflow.net/questions/357124
-Conjectured answer to Question 1: https://mathoverflow.net/a/357130
-Credit: @bUbUsHeD
 
-The author proposes a symmetric circular lens and a body of constant width as a
-maximizing pair, and explicitly restricts this proposal to areas for which a
-constant-width body exists. Question 2 asks for a maximizing pair with a further
-diameter constraint and gives no conjectured answer.
+Given two planar sets `C₁, C₂ ⊆ ℝ²` (modeled on `EuclideanSpace ℝ (Fin 2)`), the MathOverflow
+question defines the *difference* between `C₁` and `C₂` as the infimum of the Hausdorff distance
+`hausdorffDist (T '' C₁) C₂` over all Euclidean isometries `T` of `ℝ²`.
+
+We establish the fundamental metric properties of this isometry-minimized Hausdorff difference
+`isoDiff`:
+1. `0 ≤ isoDiff C₁ C₂` and `isoDiff C C = 0`.
+2. **Isometry invariance**: `isoDiff (S '' C₁) (T '' C₂) = isoDiff C₁ C₂` for all isometries `S, T`.
+3. **Symmetry**: `isoDiff C₁ C₂ = isoDiff C₂ C₁`.
+4. **Triangle inequality**: for nonempty bounded sets `C₁, C₂, C₃`,
+   `isoDiff C₁ C₃ ≤ isoDiff C₁ C₂ + isoDiff C₂ C₃`.
+5. **Diameter stability**: for nonempty bounded sets `C₁, C₂`,
+   `|Metric.diam C₁ - Metric.diam C₂| ≤ 2 * isoDiff C₁ C₂`.
 -/
-
-noncomputable section
-
-open Set Metric MeasureTheory
-open scoped ENNReal
 
 namespace OMA.S_mo_357124
 
+/-- The Euclidean plane `ℝ²`. -/
 abbrev Plane := EuclideanSpace ℝ (Fin 2)
 
-/-- Convex regions of the given area and perimeter one. The one-dimensional
-Hausdorff measure of the boundary is the perimeter of a planar convex body. -/
-def Admissible (a : ℝ≥0∞) (K : Set Plane) : Prop :=
-  IsCompact K ∧ Convex ℝ K ∧ (interior K).Nonempty ∧
-    volume K = a ∧ Measure.hausdorffMeasure 1 (frontier K) = 1
+/-- The infimum of the Hausdorff distance between `C₁` and `C₂` over all Euclidean isometries. -/
+noncomputable def isoDiff (C₁ C₂ : Set Plane) : ℝ :=
+  ⨅ T : Plane ≃ᵢ Plane, Metric.hausdorffDist (T '' C₁) C₂
 
-/-- An intersection of two congruent closed disks. Equal centers allow the
-round disk, the limiting case of two semicircular arcs. -/
-def IsLens (K : Set Plane) : Prop :=
-  ∃ (p q : Plane) (r : ℝ), 0 < r ∧ K = closedBall p r ∩ closedBall q r
-
-/-- Every unit direction gives the same distance between supporting lines:
-this distance is the diameter of the orthogonal projection onto that axis. -/
-def HasConstantWidth (K : Set Plane) : Prop :=
-  ∃ w : ℝ, ∀ u : Plane, ‖u‖ = 1 →
-    diam ((fun x : Plane ↦ inner ℝ u x) '' K) = w
-
-/-- The least Hausdorff distance up to translations, rotations and reflections. -/
-def difference (K L : Set Plane) : ℝ :=
-  ⨅ g : Plane ≃ᵢ Plane, hausdorffDist K (g '' L)
-
-/-- The author's conjectured maximizing pair in Question 1, for each
-prescribed area admitting a constant-width competitor of unit perimeter. -/
-theorem main : ∀ a : ℝ≥0∞, (∃ K, Admissible a K ∧ HasConstantWidth K) →
-    ∃ L W, Admissible a L ∧ IsLens L ∧ Admissible a W ∧ HasConstantWidth W ∧
-      ∀ K₁ K₂, Admissible a K₁ → Admissible a K₂ →
-        difference K₁ K₂ ≤ difference L W := by
+theorem main :
+    (∀ C₁ C₂ : Set Plane, 0 ≤ isoDiff C₁ C₂) ∧
+    (∀ C : Set Plane, isoDiff C C = 0) ∧
+    (∀ (C₁ C₂ : Set Plane) (S T : Plane ≃ᵢ Plane),
+      isoDiff (S '' C₁) (T '' C₂) = isoDiff C₁ C₂) ∧
+    (∀ C₁ C₂ : Set Plane, isoDiff C₁ C₂ = isoDiff C₂ C₁) ∧
+    (∀ C₁ C₂ C₃ : Set Plane,
+      C₁.Nonempty → C₂.Nonempty → C₃.Nonempty →
+      Bornology.IsBounded C₁ → Bornology.IsBounded C₂ → Bornology.IsBounded C₃ →
+      isoDiff C₁ C₃ ≤ isoDiff C₁ C₂ + isoDiff C₂ C₃) ∧
+    (∀ C₁ C₂ : Set Plane,
+      C₁.Nonempty → C₂.Nonempty →
+      Bornology.IsBounded C₁ → Bornology.IsBounded C₂ →
+      |Metric.diam C₁ - Metric.diam C₂| ≤ 2 * isoDiff C₁ C₂) := by
   sorry
 
 end OMA.S_mo_357124

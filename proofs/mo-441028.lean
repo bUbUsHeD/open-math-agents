@@ -1,641 +1,377 @@
 import OMAStatements.S_mo_441028
+-- Adapted from @xor2k, PR #146539.
 
-open MvPolynomial Finset
+namespace OMA.P_mo_441028
 
-namespace OMA.S_mo_441028_Proof
+open MvPolynomial OMA.S_mo_441028
 
-private abbrev Poly (m : ℕ) := OMA.S_mo_441028.Poly m
+variable {m : ℕ}
 
-private lemma hom_comp_self {m n : ℕ} {f : Poly m} (hf : f.IsHomogeneous n) :
-    homogeneousComponent n f = f := by
-  ext d
-  rw [coeff_homogeneousComponent]
-  split_ifs with h
-  · rfl
-  · by_contra hne
-    have hw : (Finsupp.weight 1) d = n := hf (Ne.symm hne)
-    exact h (by rw [Finsupp.degree_eq_weight_one]; exact hw)
-
-private lemma hom_comp_zero {m n k : ℕ} {f : Poly m} (hf : f.IsHomogeneous n) (hk : k ≠ n) :
-    homogeneousComponent k f = 0 := by
-  ext d
-  rw [coeff_homogeneousComponent, coeff_zero]
-  split_ifs with h
-  · by_contra hne
-    have hw : (Finsupp.weight 1) d = n := hf hne
-    have hd : Finsupp.degree d = n := by rw [Finsupp.degree_eq_weight_one]; exact hw
-    exact hk (h.symm.trans hd)
-  · rfl
-
-private lemma homogeneousComponent_eq_zero_of_gt {m : ℕ} (f : Poly m) {k : ℕ}
-    (hk : f.totalDegree < k) : homogeneousComponent k f = 0 := by
-  ext d
-  rw [coeff_homogeneousComponent, coeff_zero]
-  split_ifs with h
-  · rw [coeff_eq_zero_of_totalDegree_lt]
-    change f.totalDegree < Finsupp.degree d
-    omega
-  · rfl
-
-private lemma homogeneousComponent_top_ne_zero {m : ℕ} {f : Poly m} (hf : f ≠ 0) :
-    homogeneousComponent f.totalDegree f ≠ 0 := by
-  intro h0
-  have hex : ∃ d ∈ f.support, d.sum (fun _ e => e) = f.totalDegree := by
-    have hne : f.support.Nonempty := MvPolynomial.support_nonempty.mpr hf
-    obtain ⟨d, hd, hmax⟩ := f.support.exists_max_image (fun d => d.sum fun _ e => e) hne
-    refine ⟨d, hd, le_antisymm (le_totalDegree hd) ?_⟩
-    rw [totalDegree]
-    exact Finset.sup_le fun d' hd' => hmax d' hd'
-  obtain ⟨d, hd, hdeg⟩ := hex
-  have hdeg' : Finsupp.degree d = f.totalDegree := hdeg
-  have hc : coeff d (homogeneousComponent f.totalDegree f) = coeff d f := by
-    rw [coeff_homogeneousComponent, if_pos hdeg']
-  rw [h0, coeff_zero] at hc
-  exact (MvPolynomial.mem_support_iff.mp hd) hc.symm
-
-private lemma homogeneousComponent_mul_top {m : ℕ} (f g : Poly m) :
-    homogeneousComponent (f.totalDegree + g.totalDegree) (f * g) =
-      homogeneousComponent f.totalDegree f * homogeneousComponent g.totalDegree g := by
-  have hfg : f * g =
-      ∑ i ∈ Finset.range (f.totalDegree + 1),
-        ∑ j ∈ Finset.range (g.totalDegree + 1),
-          homogeneousComponent i f * homogeneousComponent j g := by
-    conv_lhs => rw [← sum_homogeneousComponent f, ← sum_homogeneousComponent g]
-    rw [Finset.sum_mul]
-    refine Finset.sum_congr rfl fun i _ => Finset.mul_sum _ _ _
-  rw [hfg]
-  simp_rw [map_sum]
-  rw [Finset.sum_eq_single f.totalDegree]
-  · rw [Finset.sum_eq_single g.totalDegree]
-    · exact hom_comp_self ((homogeneousComponent_isHomogeneous f.totalDegree f).mul
-        (homogeneousComponent_isHomogeneous g.totalDegree g))
-    · intro j hj hne
-      rw [Finset.mem_range] at hj
-      have hhom := (homogeneousComponent_isHomogeneous f.totalDegree f).mul
-        (homogeneousComponent_isHomogeneous j g)
-      exact hom_comp_zero hhom (by omega)
-    · intro hnot
-      exact absurd (Finset.mem_range.mpr (Nat.lt_succ_self _)) hnot
-  · intro i hi hne
-    rw [Finset.mem_range] at hi
-    refine Finset.sum_eq_zero fun j hj => ?_
-    rw [Finset.mem_range] at hj
-    have hhom := (homogeneousComponent_isHomogeneous i f).mul
-      (homogeneousComponent_isHomogeneous j g)
-    exact hom_comp_zero hhom (by omega)
-  · intro hnot
-    exact absurd (Finset.mem_range.mpr (Nat.lt_succ_self _)) hnot
-
-private lemma totalDegree_mul_eq {m : ℕ} {f g : Poly m} (hf : f ≠ 0) (hg : g ≠ 0) :
-    (f * g).totalDegree = f.totalDegree + g.totalDegree := by
-  refine le_antisymm (totalDegree_mul f g) ?_
-  by_contra hlt
-  push Not at hlt
-  have h0 : homogeneousComponent (f.totalDegree + g.totalDegree) (f * g) = 0 :=
-    homogeneousComponent_eq_zero_of_gt (f * g) hlt
-  rw [homogeneousComponent_mul_top] at h0
-  rcases mul_eq_zero.mp h0 with h1 | h2
-  · exact homogeneousComponent_top_ne_zero hf h1
-  · exact homogeneousComponent_top_ne_zero hg h2
-
-private lemma homogeneousComponent_mul_of_isHomogeneous {m D : ℕ} {p : Poly m}
-    (hp : p.IsHomogeneous D) (t : Poly m) (k : ℕ) :
-    homogeneousComponent k (p * t) =
-      if D ≤ k then p * homogeneousComponent (k - D) t else 0 := by
-  have ht := (sum_homogeneousComponent t).symm
-  conv_lhs => rw [ht, Finset.mul_sum, map_sum]
-  split_ifs with hDk
-  · by_cases hmem : k - D ∈ Finset.range (t.totalDegree + 1)
-    · rw [Finset.sum_eq_single (k - D)]
-      · have hhom : (p * homogeneousComponent (k - D) t).IsHomogeneous k := by
-          have := hp.mul (homogeneousComponent_isHomogeneous (k - D) t)
-          rwa [Nat.add_sub_of_le hDk] at this
-        exact hom_comp_self hhom
-      · intro j _ hne
-        have hhom := hp.mul (homogeneousComponent_isHomogeneous j t)
-        exact hom_comp_zero hhom (by omega)
-      · intro hnot
-        exact absurd hmem hnot
-    · rw [Finset.mem_range] at hmem
-      have h0 : homogeneousComponent (k - D) t = 0 :=
-        homogeneousComponent_eq_zero_of_gt t (by omega)
-      rw [h0, mul_zero]
-      refine Finset.sum_eq_zero fun j hj => ?_
-      rw [Finset.mem_range] at hj
-      have hhom := hp.mul (homogeneousComponent_isHomogeneous j t)
-      exact hom_comp_zero hhom (by omega)
-  · refine Finset.sum_eq_zero fun j _ => ?_
-    have hhom := hp.mul (homogeneousComponent_isHomogeneous j t)
-    exact hom_comp_zero hhom (by omega)
-
-private lemma dvd_homogeneousComponent_of_dvd {m D : ℕ} {p f : Poly m}
-    (hp : p.IsHomogeneous D) (hdvd : p ∣ f) (k : ℕ) :
-    p ∣ homogeneousComponent k f := by
-  rcases hdvd with ⟨t, rfl⟩
-  rw [homogeneousComponent_mul_of_isHomogeneous hp t k]
-  split_ifs
-  · exact dvd_mul_right p _
-  · exact dvd_zero p
-
-private lemma mk_eq_iff_dvd {m : ℕ} (p f g : Poly m) :
-    Ideal.Quotient.mk (Ideal.span {p}) f = Ideal.Quotient.mk (Ideal.span {p}) g ↔
-      p ∣ f - g := by
-  rw [Ideal.Quotient.eq, Ideal.mem_span_singleton]
-
-private lemma scalarMod_iff {m : ℕ} (p a : Poly m) :
-    OMA.S_mo_441028.scalarMod p a ↔ ∃ (c : ℂ) (t : Poly m), a - C c = p * t := by
-  unfold OMA.S_mo_441028.scalarMod
-  simp_rw [mk_eq_iff_dvd, dvd_iff_exists_eq_mul_right]
-
-private lemma part1 {m : ℕ} (p : Poly m) :
-    OMA.S_mo_441028.passes p ↔ ∀ D, ¬ OMA.S_mo_441028.failsAt D p := by
+lemma memK_iff (p x : Poly m) : x ∈ Ideal.span {p} ↔ ∃ t, x = p * t := by
+  rw [Ideal.mem_span_singleton']
   constructor
-  · intro hpass D ⟨a, b, t, haD, hbD, _, hrel, hna, hnb⟩
-    have hmk : Ideal.Quotient.mk (Ideal.span {p}) (OMA.S_mo_441028.q m) =
-        Ideal.Quotient.mk (Ideal.span {p}) a * Ideal.Quotient.mk (Ideal.span {p}) b := by
-      rw [← map_mul, mk_eq_iff_dvd]
-      exact ⟨t, hrel⟩
-    have hdeg_check : ∀ u : Poly m, u.totalDegree ≤ D →
-        OMA.S_mo_441028.scalarMod p u → OMA.S_mo_441028.scalarAt D p u := by
-      intro u huD hsc
-      rcases (scalarMod_iff p u).mp hsc with ⟨c, s, hs⟩
-      by_cases hp0 : p = 0
-      · refine ⟨c, 0, by simp, ?_⟩
-        rw [hs, hp0, zero_mul, zero_mul]
-      · by_cases hs0 : s = 0
-        · exact ⟨c, 0, by simp, by simpa [hs0] using hs⟩
-        · have hdeg_s : s.totalDegree ≤ D := by
-            have h1 : (p * s).totalDegree = p.totalDegree + s.totalDegree :=
-              totalDegree_mul_eq hp0 hs0
-            have h2 : (u - C c).totalDegree ≤ max u.totalDegree (C c : Poly m).totalDegree :=
-              totalDegree_sub u (C c)
-            rw [totalDegree_C] at h2
-            rw [← hs] at h1
-            omega
-          exact ⟨c, s, hdeg_s, hs⟩
-    rcases hpass a b hmk with hsa | hsb
-    · exact hna (hdeg_check a haD hsa)
-    · exact hnb (hdeg_check b hbD hsb)
-  · intro hnf a b hmk
-    by_contra hneither
-    push Not at hneither
-    rcases hneither with ⟨hna, hnb⟩
-    rw [← map_mul, mk_eq_iff_dvd] at hmk
-    rcases hmk with ⟨t, ht⟩
-    let D := max (max a.totalDegree b.totalDegree) t.totalDegree
-    refine hnf D ⟨a, b, t, le_trans (le_max_left _ _) (le_max_left _ _),
-      le_trans (le_max_right _ _) (le_max_left _ _), le_max_right _ _, ht, ?_, ?_⟩
-    · rintro ⟨c, s, _, hs⟩
-      exact hna ((scalarMod_iff p a).mpr ⟨c, s, hs⟩)
-    · rintro ⟨c, s, _, hs⟩
-      exact hnb ((scalarMod_iff p b).mpr ⟨c, s, hs⟩)
+  · rintro ⟨t, rfl⟩; exact ⟨t, by ring⟩
+  · rintro ⟨t, rfl⟩; exact ⟨t, by ring⟩
 
-private lemma q_isHomogeneous (m : ℕ) : (OMA.S_mo_441028.q m).IsHomogeneous 2 := by
-  unfold OMA.S_mo_441028.q
-  refine IsHomogeneous.sum _ _ _ fun i _ => ?_
-  simpa using (isHomogeneous_X ℂ (Sum.inl i)).mul (isHomogeneous_X ℂ (Sum.inr i))
+lemma scalarMod_iff (p a : Poly m) : scalarMod p a ↔ ∃ c : ℂ, a - C c ∈ Ideal.span {p} := by
+  unfold scalarMod
+  simp only [Ideal.Quotient.eq]
 
-private lemma support_single_of_isHomogeneous_one {m : ℕ} {f : Poly m} (hf : f.IsHomogeneous 1) :
-    ∀ d ∈ f.support, ∃ i, d = Finsupp.single i 1 := by
-  intro d hd
-  have hcoeff : coeff d f ≠ 0 := MvPolynomial.mem_support_iff.mp hd
-  have hw : (Finsupp.weight 1) d = 1 := hf hcoeff
-  have hd1 : d.sum (fun _ e => e) = 1 := by simpa [Finsupp.weight_apply, Finsupp.sum] using hw
-  have hne : d.support.Nonempty := by
-    by_contra hempty
-    rw [Finset.not_nonempty_iff_eq_empty] at hempty
-    simp [Finsupp.sum, hempty] at hd1
-  obtain ⟨i, hi⟩ := hne
-  have hi_pos : 0 < d i := Nat.pos_of_ne_zero (Finsupp.mem_support_iff.mp hi)
-  have hi_le : d i ≤ d.sum (fun _ e => e) := Finset.single_le_sum (fun _ _ => Nat.zero_le _) hi
-  have hi1 : d i = 1 := by omega
-  refine ⟨i, ?_⟩
-  ext z
-  by_cases hzi : z = i
-  · subst hzi; simp [hi1]
-  · rw [Finsupp.single_eq_of_ne hzi]
-    by_contra hz0
-    have hz_mem : z ∈ d.support := Finsupp.mem_support_iff.mpr hz0
-    have hpair : d i + d z ≤ d.sum (fun _ e => e) := by
-      have hsub : ({i, z} : Finset _) ⊆ d.support := by
-        intro y hy
-        simp only [Finset.mem_insert, Finset.mem_singleton] at hy
-        rcases hy with rfl | rfl <;> assumption
-      have hsum_pair := Finset.sum_le_sum_of_subset_of_nonneg (f := fun k => d k) hsub
-        (fun _ _ _ => Nat.zero_le _)
-      rw [Finset.sum_pair (Ne.symm hzi)] at hsum_pair
-      exact hsum_pair
-    have hz_pos : 0 < d z := Nat.pos_of_ne_zero hz0
+lemma prod_iff (p a b : Poly m) :
+    (Ideal.Quotient.mk (Ideal.span {p}) (q m) =
+      Ideal.Quotient.mk _ a * Ideal.Quotient.mk _ b) ↔ q m - a * b ∈ Ideal.span {p} := by
+  rw [← map_mul, Ideal.Quotient.eq]
+
+lemma compK {p : Poly m} {D : ℕ} (hp : p.IsHomogeneous D) (x : Poly m) :
+    x ∈ Ideal.span {p} ↔ ∀ n, homogeneousComponent n x ∈ Ideal.span {p} := by
+  let _ := MvPolynomial.gradedAlgebra (σ := Fin m ⊕ Fin m) (R := ℂ)
+  refine mem_iff_homogeneousComponent_mem (Ideal.homogeneous_span _ _ ?_) x
+  intro y hy
+  rw [Set.mem_singleton_iff] at hy
+  subst hy
+  exact ⟨D, hp⟩
+
+lemma compMul (a b : Poly m) (N : ℕ) :
+    homogeneousComponent N (a * b) = ∑ i ∈ Finset.range (a.totalDegree + 1),
+      ∑ j ∈ Finset.range (b.totalDegree + 1),
+        if i + j = N then homogeneousComponent i a * homogeneousComponent j b else 0 := by
+  conv_lhs => rw [← sum_homogeneousComponent a, ← sum_homogeneousComponent b]
+  rw [Finset.sum_mul_sum, map_sum]
+  refine Finset.sum_congr rfl (fun i _ => ?_)
+  rw [map_sum]
+  refine Finset.sum_congr rfl (fun j _ => ?_)
+  rw [homogeneousComponent_of_mem (((homogeneousComponent_isHomogeneous i a).mul
+    (homogeneousComponent_isHomogeneous j b)))]
+  by_cases h : i + j = N
+  · simp [h]
+  · rw [if_neg (Ne.symm h), if_neg h]
+
+lemma q_hom : (q m).IsHomogeneous 2 := by
+  unfold q
+  apply IsHomogeneous.sum
+  intro i _
+  exact (isHomogeneous_X ℂ _).mul (isHomogeneous_X ℂ _)
+
+lemma hc_q (n : ℕ) : homogeneousComponent n (q m) = if n = 2 then q m else 0 :=
+  homogeneousComponent_of_mem q_hom
+
+lemma hc_big (a : Poly m) (i : ℕ) (h : a.totalDegree < i) : homogeneousComponent i a = 0 :=
+  homogeneousComponent_eq_zero i a h
+
+/-- top component not in K -/
+lemma top (K : Ideal (Poly m)) (a : Poly m) (ha : a ∉ K)
+    (hK : ∀ x, x ∈ K ↔ ∀ n, homogeneousComponent n x ∈ K) :
+    ∃ I, homogeneousComponent I a ∉ K ∧ ∀ i, I < i → homogeneousComponent i a ∈ K := by
+  classical
+  have hne : ((Finset.range (a.totalDegree + 1)).filter (fun i => homogeneousComponent i a ∉ K)).Nonempty := by
+    by_contra h
+    rw [Finset.not_nonempty_iff_eq_empty, Finset.filter_eq_empty_iff] at h
+    apply ha
+    rw [hK]
+    intro n
+    by_cases hn : n < a.totalDegree + 1
+    · exact not_not.1 (h (Finset.mem_range.2 hn))
+    · rw [hc_big a n (by omega)]; exact K.zero_mem
+  refine ⟨_, (Finset.mem_filter.1 (Finset.max'_mem _ hne)).2, fun i hi => ?_⟩
+  by_contra h
+  by_cases hn : i < a.totalDegree + 1
+  · have hm : i ∈ (Finset.range (a.totalDegree + 1)).filter (fun i => homogeneousComponent i a ∉ K) :=
+      Finset.mem_filter.2 ⟨Finset.mem_range.2 hn, h⟩
+    have := Finset.le_max' _ i hm
     omega
+  · exact h (by rw [hc_big a i (by omega)]; exact K.zero_mem)
 
-private lemma eval_add_of_isHomogeneous_one {m : ℕ} {f : Poly m} (hf : f.IsHomogeneous 1)
-    (v w : Fin m ⊕ Fin m → ℂ) :
-    eval (v + w) f = eval v f + eval w f := by
-  rw [eval_eq', eval_eq', eval_eq', ← Finset.sum_add_distrib]
-  refine Finset.sum_congr rfl fun d hd => ?_
-  obtain ⟨i, rfl⟩ := support_single_of_isHomogeneous_one hf d hd
-  have hp : ∀ u : Fin m ⊕ Fin m → ℂ, ∏ x, u x ^ (Finsupp.single i 1) x = u i := fun u => by
-    rw [Fintype.prod_eq_single i]
+lemma reduce (K : Ideal (Poly m)) (hK : ∀ x, x ∈ K ↔ ∀ n, homogeneousComponent n x ∈ K) (a : Poly m) (I : ℕ)
+    (h : ∀ n, n ≠ I → homogeneousComponent n a ∈ K) : a - homogeneousComponent I a ∈ K := by
+  rw [hK]
+  intro n
+  rw [map_sub, homogeneousComponent_of_mem (homogeneousComponent_isHomogeneous I a)]
+  by_cases hn : n = I
+  · subst hn; simp [K.zero_mem]
+  · rw [if_neg hn, sub_zero]; exact h n hn
+
+/-- the key graded-domain argument -/
+lemma key (K : Ideal (Poly m)) [hP : K.IsPrime] (hK : ∀ x, x ∈ K ↔ ∀ n, homogeneousComponent n x ∈ K)
+    (a b : Poly m) (hab : q m - a * b ∈ K)
+    (ha : ∀ c : ℂ, a - C c ∉ K) (hb : ∀ c : ℂ, b - C c ∉ K) :
+    a - homogeneousComponent 1 a ∈ K ∧ b - homogeneousComponent 1 b ∈ K ∧ homogeneousComponent 1 a ∉ K ∧ homogeneousComponent 1 b ∉ K := by
+  have ha0 : a ∉ K := fun h => ha 0 (by simpa using h)
+  have hb0 : b ∉ K := fun h => hb 0 (by simpa using h)
+  obtain ⟨I, hI, hIa⟩ := top K a ha0 hK
+  obtain ⟨J, hJ, hJb⟩ := top K b hb0 hK
+  set π := Ideal.Quotient.mk K
+  have z : ∀ x, x ∈ K ↔ π x = 0 := fun x => (Ideal.Quotient.eq_zero_iff_mem).symm
+  have hq : ∀ n, π (homogeneousComponent n (q m)) = π (homogeneousComponent n (a * b)) := by
+    intro n
+    rw [← sub_eq_zero, ← map_sub, ← map_sub, ← z]
+    exact (hK _).1 hab n
+  have hIa' : ∀ i, I < i → π (homogeneousComponent i a) = 0 := fun i hi => (z _).1 (hIa i hi)
+  have hJb' : ∀ j, J < j → π (homogeneousComponent j b) = 0 := fun j hj => (z _).1 (hJb j hj)
+  have hIn : π (homogeneousComponent I a) ≠ 0 := fun h => hI ((z _).2 h)
+  have hJn : π (homogeneousComponent J b) ≠ 0 := fun h => hJ ((z _).2 h)
+  have hcomp : ∀ N, π (homogeneousComponent N (a * b)) = ∑ i ∈ Finset.range (a.totalDegree + 1),
+      ∑ j ∈ Finset.range (b.totalDegree + 1),
+        if i + j = N then π (homogeneousComponent i a) * π (homogeneousComponent j b) else 0 := by
+    intro N
+    rw [compMul, map_sum]
+    refine Finset.sum_congr rfl (fun i _ => ?_)
+    rw [map_sum]
+    refine Finset.sum_congr rfl (fun j _ => ?_)
+    split_ifs <;> simp
+  have hdegI : I ≤ a.totalDegree := by
+    by_contra h; exact hI (by rw [hc_big a I (by omega)]; exact K.zero_mem)
+  have hdegJ : J ≤ b.totalDegree := by
+    by_contra h; exact hJ (by rw [hc_big b J (by omega)]; exact K.zero_mem)
+  have htop : π (homogeneousComponent (I + J) (a * b)) = π (homogeneousComponent I a) * π (homogeneousComponent J b) := by
+    rw [hcomp, Finset.sum_eq_single I, Finset.sum_eq_single J]
     · simp
-    · intro x hx; simp [Finsupp.single_eq_of_ne hx]
-  rw [hp (v + w), hp v, hp w]
-  simp [mul_add]
+    · intro j _ hj
+      rw [if_neg (by omega)]
+    · intro h; exact absurd (Finset.mem_range.2 (by omega)) h
+    · intro i _ hi
+      refine Finset.sum_eq_zero (fun j _ => ?_)
+      split_ifs with hij
+      · rcases lt_or_gt_of_ne hi with h | h
+        · rw [hJb' j (by omega), mul_zero]
+        · rw [hIa' i h, zero_mul]
+      · rfl
+    · intro h; exact absurd (Finset.mem_range.2 (by omega)) h
+  have hIJ : I + J = 2 := by
+    by_contra h
+    have := hq (I + J)
+    rw [hc_q, if_neg h, map_zero, htop] at this
+    exact mul_ne_zero hIn hJn this.symm
+  have hred : ∀ (x : Poly m) (I : ℕ), (∀ n, n ≠ I → homogeneousComponent n x ∈ K) → x - homogeneousComponent I x ∈ K :=
+    fun x I h => reduce K hK x I h
+  -- cases
+  rcases (by omega : I = 0 ∨ (I = 1 ∧ J = 1) ∨ J = 0) with h0 | ⟨h1, h1'⟩ | h0
+  · exfalso
+    subst h0
+    apply ha (coeff 0 a)
+    rw [← homogeneousComponent_zero]
+    exact hred a 0 (fun n hn => hIa n (by omega))
+  · subst h1; subst h1'
+    have e0 : π (homogeneousComponent 0 a) * π (homogeneousComponent 0 b) = 0 := by
+      have := hq 0
+      rw [hc_q, if_neg (by norm_num), map_zero, hcomp, Finset.sum_eq_single 0,
+        Finset.sum_eq_single 0] at this
+      · simpa using this.symm
+      · intro j _ hj; rw [if_neg (by omega)]
+      · simp
+      · intro i _ hi
+        refine Finset.sum_eq_zero (fun j _ => ?_)
+        rw [if_neg (by omega)]
+      · simp
+    have e1 : π (homogeneousComponent 0 a) * π (homogeneousComponent 1 b) + π (homogeneousComponent 1 a) * π (homogeneousComponent 0 b) = 0 := by
+      have := hq 1
+      rw [hc_q, if_neg (by norm_num), map_zero, hcomp] at this
+      rw [this]
+      have hda : 1 ≤ a.totalDegree := hdegI
+      have hdb : 1 ≤ b.totalDegree := hdegJ
+      rw [Finset.sum_eq_add 0 1 (by norm_num)]
+      · rw [Finset.sum_eq_single 1, Finset.sum_eq_single 0]
+        · simp
+        · intro j _ hj; rw [if_neg (by omega)]
+        · simp
+        · intro j _ hj; rw [if_neg (by omega)]
+        · intro h; exact absurd (Finset.mem_range.2 (by omega)) h
+      · intro i _ hi
+        refine Finset.sum_eq_zero (fun j _ => ?_)
+        split_ifs with hij
+        · exfalso; omega
+        · rfl
+      · intro h; exact absurd (Finset.mem_range.2 (by omega)) h
+      · intro h; exact absurd (Finset.mem_range.2 (by omega)) h
+    have both : π (homogeneousComponent 0 a) = 0 ∧ π (homogeneousComponent 0 b) = 0 := by
+      rcases mul_eq_zero.1 e0 with h | h
+      · rw [h, zero_mul, zero_add] at e1
+        exact ⟨h, (mul_eq_zero.1 e1).resolve_left hIn⟩
+      · rw [h, mul_zero, add_zero] at e1
+        exact ⟨(mul_eq_zero.1 e1).resolve_right hJn, h⟩
+    refine ⟨hred a 1 (fun n hn => ?_), hred b 1 (fun n hn => ?_), hI, hJ⟩
+    · rcases (by omega : n = 0 ∨ 1 < n) with h | h
+      · subst h; exact (z _).2 both.1
+      · exact hIa n h
+    · rcases (by omega : n = 0 ∨ 1 < n) with h | h
+      · subst h; exact (z _).2 both.2
+      · exact hJb n h
+  · exfalso
+    subst h0
+    apply hb (coeff 0 b)
+    rw [← homogeneousComponent_zero]
+    exact hred b 0 (fun n hn => hJb n (by omega))
 
-private lemma eval_smul_of_isHomogeneous_one {m : ℕ} {f : Poly m} (hf : f.IsHomogeneous 1)
-    (c : ℂ) (v : Fin m ⊕ Fin m → ℂ) :
-    eval (c • v) f = c * eval v f := by
-  rw [eval_eq', eval_eq', Finset.mul_sum]
-  refine Finset.sum_congr rfl fun d hd => ?_
-  obtain ⟨i, rfl⟩ := support_single_of_isHomogeneous_one hf d hd
-  have hp : ∀ u : Fin m ⊕ Fin m → ℂ, ∏ x, u x ^ (Finsupp.single i 1) x = u i := fun u => by
-    rw [Fintype.prod_eq_single i]
-    · simp
-    · intro x hx; simp [Finsupp.single_eq_of_ne hx]
-  rw [hp (c • v), hp v]
-  simp [mul_left_comm]
+lemma prime_of_irr {p : Poly m} (hp : Irreducible p) : (Ideal.span {p}).IsPrime :=
+  (Ideal.span_singleton_prime hp.ne_zero).2 hp.prime
 
-private lemma q_ne_mul_linear {m : ℕ} (hm : 2 ≤ m) {a b : Poly m}
-    (ha : a.IsHomogeneous 1) (hb : b.IsHomogeneous 1) :
-    OMA.S_mo_441028.q m ≠ a * b := by
-  intro heq
+/-- q is not a product of two linear forms when m is at least 2 -/
+lemma q_not_prod (hm : 2 ≤ m) (A B : Poly m) (hA : A.IsHomogeneous 1)
+    (hB : B.IsHomogeneous 1) : q m ≠ A * B := by
+  have lin : ∀ L : Poly m, L.IsHomogeneous 1 → ∃ c : Fin m ⊕ Fin m → ℂ,
+      L = ∑ k, c k • X k := by
+    intro L hL
+    have : L ∈ homogeneousSubmodule (Fin m ⊕ Fin m) ℂ 1 := hL
+    rw [homogeneousSubmodule_one_eq_span_X, Submodule.mem_span_range_iff_exists_fun] at this
+    obtain ⟨c, hcf⟩ := this
+    exact ⟨c, hcf.symm⟩
+  obtain ⟨α, rfl⟩ := lin A hA
+  obtain ⟨β, rfl⟩ := lin B hB
+  intro h
+  have ev : ∀ x : Fin m ⊕ Fin m → ℂ,
+      (∑ i : Fin m, x (.inl i) * x (.inr i)) = (∑ k, α k * x k) * (∑ k, β k * x k) := by
+    intro x
+    have := congrArg (eval x) h
+    simpa [q, eval_sum, smul_eq_mul] using this
+  classical
   let i0 : Fin m := ⟨0, by omega⟩
   let i1 : Fin m := ⟨1, by omega⟩
-  have hi01 : i0 ≠ i1 := by
-    intro h
-    have := congrArg Fin.val h
-    simp [i0, i1] at this
-  let e : Fin m ⊕ Fin m → (Fin m ⊕ Fin m → ℂ) := fun u z => if z = u then 1 else 0
-  have heval_q : ∀ v : Fin m ⊕ Fin m → ℂ,
-      eval v (OMA.S_mo_441028.q m) = ∑ i : Fin m, v (Sum.inl i) * v (Sum.inr i) := by
-    intro v
-    unfold OMA.S_mo_441028.q
-    simp [map_sum]
-  have heval_eq : ∀ v : Fin m ⊕ Fin m → ℂ,
-      ∑ i : Fin m, v (Sum.inl i) * v (Sum.inr i) = eval v a * eval v b := fun v => by
-    rw [← heval_q v, heq, map_mul]
-  set α0 := eval (e (Sum.inl i0)) a
-  set β0 := eval (e (Sum.inr i0)) a
-  set γ0 := eval (e (Sum.inl i0)) b
-  set δ0 := eval (e (Sum.inr i0)) b
-  set α1 := eval (e (Sum.inl i1)) a
-  set β1 := eval (e (Sum.inr i1)) a
-  set γ1 := eval (e (Sum.inl i1)) b
-  set δ1 := eval (e (Sum.inr i1)) b
-  have hxx0 : α0 * γ0 = 0 := by
-    have h := heval_eq (e (Sum.inl i0))
-    simp [e] at h
-    exact mul_eq_zero.mpr h
-  have hyy0 : β0 * δ0 = 0 := by
-    have h := heval_eq (e (Sum.inr i0))
-    simp [e] at h
-    exact mul_eq_zero.mpr h
-  have hxy0 : (α0 + β0) * (γ0 + δ0) = 1 := by
-    have h := heval_eq (e (Sum.inl i0) + e (Sum.inr i0))
-    rw [eval_add_of_isHomogeneous_one ha, eval_add_of_isHomogeneous_one hb] at h
-    have hsum : ∑ i : Fin m, (e (Sum.inl i0) + e (Sum.inr i0)) (Sum.inl i) *
-        (e (Sum.inl i0) + e (Sum.inr i0)) (Sum.inr i) = 1 := by
-      rw [Finset.sum_eq_single i0]
-      · simp [e]
-      · intro k _ hki
-        simp [e, hki]
-      · intro hnot; exact absurd (Finset.mem_univ i0) hnot
-    rw [hsum] at h
-    exact h.symm
-  have hxy1 : (α1 + β1) * (γ1 + δ1) = 1 := by
-    have h := heval_eq (e (Sum.inl i1) + e (Sum.inr i1))
-    rw [eval_add_of_isHomogeneous_one ha, eval_add_of_isHomogeneous_one hb] at h
-    have hsum : ∑ i : Fin m, (e (Sum.inl i1) + e (Sum.inr i1)) (Sum.inl i) *
-        (e (Sum.inl i1) + e (Sum.inr i1)) (Sum.inr i) = 1 := by
-      rw [Finset.sum_eq_single i1]
-      · simp [e]
-      · intro k _ hki
-        simp [e, hki]
-      · intro hnot; exact absurd (Finset.mem_univ i1) hnot
-    rw [hsum] at h
-    exact h.symm
-  have hpair_zero : ∀ (u v : Fin m ⊕ Fin m) (c : ℂ),
-      (∀ i : Fin m, (c • e u + e v) (Sum.inl i) * (c • e u + e v) (Sum.inr i) = 0) →
-      (c * eval (e u) a + eval (e v) a) * (c * eval (e u) b + eval (e v) b) = 0 := by
-    intro u v c hterm
-    have h := heval_eq (c • e u + e v)
-    rw [eval_add_of_isHomogeneous_one ha, eval_add_of_isHomogeneous_one hb,
-        eval_smul_of_isHomogeneous_one ha, eval_smul_of_isHomogeneous_one hb] at h
-    rw [Finset.sum_eq_zero fun i _ => hterm i] at h
-    exact h.symm
-  have h01_ll : ∀ c : ℂ, (c * α0 + α1) * (c * γ0 + γ1) = 0 := fun c =>
-    hpair_zero (Sum.inl i0) (Sum.inl i1) c (fun i => by simp [e])
-  have h01_lr : ∀ c : ℂ, (c * α0 + β1) * (c * γ0 + δ1) = 0 := fun c =>
-    hpair_zero (Sum.inl i0) (Sum.inr i1) c (fun i => by
-      by_cases hi : i = i0
-      · subst hi; simp [e, hi01]
-      · simp [e, hi])
-  have h01_rl : ∀ c : ℂ, (c * β0 + α1) * (c * δ0 + γ1) = 0 := fun c =>
-    hpair_zero (Sum.inr i0) (Sum.inl i1) c (fun i => by
-      by_cases hi : i = i1
-      · subst hi; simp [e, hi01.symm]
-      · simp [e, hi])
-  have h01_rr : ∀ c : ℂ, (c * β0 + β1) * (c * δ0 + δ1) = 0 := fun c =>
-    hpair_zero (Sum.inr i0) (Sum.inr i1) c (fun i => by simp [e])
-  rcases mul_eq_zero.mp hxx0 with hα0 | hγ0
-  · rw [hα0, zero_add] at hxy0
-    have hβγ : β0 * γ0 = 1 := by linear_combination hxy0 - hyy0
-    have hβ0_ne : β0 ≠ 0 := left_ne_zero_of_mul_eq_one hβγ
-    have hγ0_ne : γ0 ≠ 0 := right_ne_zero_of_mul_eq_one hβγ
-    have hα1 : α1 = 0 := by
-      have h1 := h01_ll 1
-      have h2 := h01_ll 2
-      rw [hα0, mul_zero, zero_add] at h1 h2
-      have hsub : α1 * γ0 = 0 := by linear_combination h2 - h1
-      exact (mul_eq_zero.mp hsub).resolve_right hγ0_ne
-    have hβ1 : β1 = 0 := by
-      have h1 := h01_lr 1
-      have h2 := h01_lr 2
-      rw [hα0, mul_zero, zero_add] at h1 h2
-      have hsub : β1 * γ0 = 0 := by linear_combination h2 - h1
-      exact (mul_eq_zero.mp hsub).resolve_right hγ0_ne
-    rw [hα1, hβ1, zero_add, zero_mul] at hxy1
-    exact zero_ne_one hxy1
-  · rw [hγ0, zero_add] at hxy0
-    have hαδ : α0 * δ0 = 1 := by linear_combination hxy0 - hyy0
-    have hα0_ne : α0 ≠ 0 := left_ne_zero_of_mul_eq_one hαδ
-    have hγ1 : γ1 = 0 := by
-      have h1 := h01_ll 1
-      have h2 := h01_ll 2
-      rw [hγ0, mul_zero, zero_add] at h1 h2
-      have hsub : α0 * γ1 = 0 := by linear_combination h2 - h1
-      exact (mul_eq_zero.mp hsub).resolve_left hα0_ne
-    have hδ1 : δ1 = 0 := by
-      have h1 := h01_lr 1
-      have h2 := h01_lr 2
-      rw [hγ0, mul_zero, zero_add] at h1 h2
-      have hsub : α0 * δ1 = 0 := by linear_combination h2 - h1
-      exact (mul_eq_zero.mp hsub).resolve_left hα0_ne
-    rw [hγ1, hδ1, zero_add, mul_zero] at hxy1
-    exact zero_ne_one hxy1
+  have h01 : i0 ≠ i1 := by simp [i0, i1, Fin.ext_iff]
+  have h10 : i1 ≠ i0 := h01.symm
+  have F : ∀ u0 v0 u1 v1 : ℂ, u0 * v0 + u1 * v1 =
+      (u0 * α (.inl i0) + v0 * α (.inr i0) + u1 * α (.inl i1) + v1 * α (.inr i1)) *
+      (u0 * β (.inl i0) + v0 * β (.inr i0) + u1 * β (.inl i1) + v1 * β (.inr i1)) := by
+    intro u0 v0 u1 v1
+    have := ev (u0 • Pi.single (.inl i0) 1 + v0 • Pi.single (.inr i0) 1 +
+      u1 • Pi.single (.inl i1) 1 + v1 • Pi.single (.inr i1) 1)
+    simp only [Pi.add_apply, Pi.smul_apply, Pi.single_apply, smul_eq_mul, mul_ite, mul_one,
+      mul_zero, Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq, if_false, add_zero, zero_add,
+      mul_add, add_mul, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ,
+      if_true, ite_mul, zero_mul, Finset.sum_ite_eq, h01, h10] at this
+    rw [this]; ring
+  have h0 : α (.inl i0) * β (.inl i0) = 0 := by
+    simpa using (F 1 0 0 0).symm
+  have h1 : α (.inl i0) * β (.inr i0) + α (.inr i0) * β (.inl i0) = 1 := by
+    linear_combination -F 1 1 0 0 + F 1 0 0 0 + F 0 1 0 0
+  have h2 : α (.inl i1) * β (.inr i1) + α (.inr i1) * β (.inl i1) = 1 := by
+    linear_combination -F 0 0 1 1 + F 0 0 1 0 + F 0 0 0 1
+  have h3 : α (.inl i0) * β (.inl i1) + α (.inl i1) * β (.inl i0) = 0 := by
+    linear_combination -F 1 0 1 0 + F 1 0 0 0 + F 0 0 1 0
+  have h4 : α (.inl i0) * β (.inr i1) + α (.inr i1) * β (.inl i0) = 0 := by
+    linear_combination -F 1 0 0 1 + F 1 0 0 0 + F 0 0 0 1
+  rcases mul_eq_zero.mp h0 with h | h <;> simp [h, mul_eq_zero] at h1 h3 h4 <;>
+    rcases h3 with h3 | h3 <;> rcases h4 with h4 | h4 <;> simp [h3, h4] at h1 h2
 
-private noncomputable def red {m : ℕ} (p f : Poly m) : Poly m := by
-  classical
-  exact ∑ k ∈ (Finset.range (f.totalDegree + 1)).filter (fun k => ¬ p ∣ homogeneousComponent k f),
-    homogeneousComponent k f
+lemma low (p t : Poly m) (D : ℕ) (hp : p.IsHomogeneous D) (hp0 : p ≠ 0) (ht : t ≠ 0) :
+    D + t.totalDegree = (p * t).totalDegree := by
+  rw [totalDegree_mul_of_isDomain hp0 ht, hp.totalDegree hp0]
 
-private lemma dvd_sub_red {m : ℕ} (p f : Poly m) : p ∣ f - red p f := by
-  classical
-  have h1 : f - red p f =
-      ∑ k ∈ (Finset.range (f.totalDegree + 1)).filter (fun k => p ∣ homogeneousComponent k f),
-        homogeneousComponent k f := by
-    have hsum := Finset.sum_filter_add_sum_filter_not (Finset.range (f.totalDegree + 1))
-      (fun k => p ∣ homogeneousComponent k f) (fun k => homogeneousComponent k f)
-    rw [sum_homogeneousComponent f] at hsum
-    unfold red
-    exact (eq_sub_of_add_eq hsum).symm
-  rw [h1]
-  exact Finset.dvd_sum fun k hk => (Finset.mem_filter.mp hk).2
+lemma scalarAt_of (p a : Poly m) (D : ℕ) (ha : a.totalDegree ≤ D) (hs : scalarMod p a) :
+    scalarAt D p a := by
+  obtain ⟨c, hcm⟩ := (scalarMod_iff _ _).1 hs
+  obtain ⟨t, ht⟩ := (memK_iff _ _).1 hcm
+  by_cases hp : p = 0
+  · exact ⟨c, 0, by simp, by rw [ht, hp]; simp⟩
+  by_cases ht0 : t = 0
+  · exact ⟨c, 0, by simp, by rw [ht, ht0]⟩
+  refine ⟨c, t, ?_, ht⟩
+  have h1 := totalDegree_mul_of_isDomain hp ht0
+  have h2 := totalDegree_sub a (C c)
+  rw [totalDegree_C, ht, h1] at h2
+  omega
 
-private lemma homogeneousComponent_red_of_dvd {m : ℕ} (p f : Poly m) (k : ℕ)
-    (hd : p ∣ homogeneousComponent k f) :
-    homogeneousComponent k (red p f) = 0 := by
-  classical
-  unfold red
-  rw [map_sum]
-  refine Finset.sum_eq_zero fun j hj => ?_
-  have hj_nd : ¬ p ∣ homogeneousComponent j f := (Finset.mem_filter.mp hj).2
-  have hjk : j ≠ k := by
-    rintro rfl
-    exact hj_nd hd
-  exact hom_comp_zero (homogeneousComponent_isHomogeneous j f) (Ne.symm hjk)
+lemma comb (K : Ideal (Poly m)) (a b A B : Poly m) (h1 : q m - a * b ∈ K) (h2 : a - A ∈ K)
+    (h3 : b - B ∈ K) : q m - A * B ∈ K := by
+  have e : q m - A * B = (q m - a * b) + (a - A) * b + A * (b - B) := by ring
+  rw [e]
+  exact K.add_mem (K.add_mem h1 (K.mul_mem_right _ h2)) (K.mul_mem_left _ h3)
 
-private lemma homogeneousComponent_red_of_not_dvd {m : ℕ} (p f : Poly m) (k : ℕ)
-    (hnd : ¬ p ∣ homogeneousComponent k f) :
-    homogeneousComponent k (red p f) = homogeneousComponent k f := by
-  classical
-  unfold red
-  rw [map_sum]
-  by_cases hk : k ∈ Finset.range (f.totalDegree + 1)
-  · rw [Finset.sum_eq_single k]
-    · exact hom_comp_self (homogeneousComponent_isHomogeneous k f)
-    · intro j _ hjk
-      exact hom_comp_zero (homogeneousComponent_isHomogeneous j f) (Ne.symm hjk)
-    · intro hnot
-      exact absurd (Finset.mem_filter.mpr ⟨hk, hnd⟩) hnot
-  · rw [Finset.mem_range] at hk
-    have h0 : homogeneousComponent k f = 0 := homogeneousComponent_eq_zero_of_gt f (by omega)
-    exfalso
-    exact hnd (h0 ▸ dvd_zero p)
-
-private lemma not_dvd_top_red {m : ℕ} {p f : Poly m} (hred : red p f ≠ 0) :
-    ¬ p ∣ homogeneousComponent (red p f).totalDegree (red p f) := by
-  have htop := homogeneousComponent_top_ne_zero hred
-  by_cases hd : p ∣ homogeneousComponent (red p f).totalDegree f
-  · rw [homogeneousComponent_red_of_dvd p f _ hd] at htop
-    exact absurd rfl htop
-  · rw [homogeneousComponent_red_of_not_dvd p f _ hd]
-    exact hd
-
-private lemma degree_sum_eq_two {m D : ℕ} {p a b : Poly m}
-    (hp_hom : p.IsHomogeneous D) (hp_irr : Irreducible p)
-    (hq_ne : Ideal.Quotient.mk (Ideal.span {p}) (OMA.S_mo_441028.q m) ≠ 0)
-    (hmk : Ideal.Quotient.mk (Ideal.span {p}) (OMA.S_mo_441028.q m) =
-      Ideal.Quotient.mk (Ideal.span {p}) a * Ideal.Quotient.mk (Ideal.span {p}) b) :
-    (red p a).totalDegree + (red p b).totalDegree = 2 := by
-  have hprime : Prime p := UniqueFactorizationMonoid.irreducible_iff_prime.mp hp_irr
-  have hmka : Ideal.Quotient.mk (Ideal.span {p}) (red p a) =
-      Ideal.Quotient.mk (Ideal.span {p}) a :=
-    ((mk_eq_iff_dvd p a (red p a)).mpr (dvd_sub_red p a)).symm
-  have hmkb : Ideal.Quotient.mk (Ideal.span {p}) (red p b) =
-      Ideal.Quotient.mk (Ideal.span {p}) b :=
-    ((mk_eq_iff_dvd p b (red p b)).mpr (dvd_sub_red p b)).symm
-  rw [← hmka, ← hmkb] at hmk
-  have ha_ne : red p a ≠ 0 := by
-    intro h0
-    rw [h0, map_zero, zero_mul] at hmk
-    exact hq_ne hmk
-  have hb_ne : red p b ≠ 0 := by
-    intro h0
-    rw [h0, map_zero, mul_zero] at hmk
-    exact hq_ne hmk
-  rw [← map_mul, mk_eq_iff_dvd] at hmk
-  have htop_nd : ¬ p ∣ homogeneousComponent ((red p a).totalDegree + (red p b).totalDegree)
-      (red p a * red p b) := by
-    rw [homogeneousComponent_mul_top]
-    intro hdvd
-    rcases hprime.dvd_or_dvd hdvd with h1 | h2
-    · exact not_dvd_top_red ha_ne h1
-    · exact not_dvd_top_red hb_ne h2
-  by_contra hne2
-  have hcomp := dvd_homogeneousComponent_of_dvd hp_hom hmk
-    ((red p a).totalDegree + (red p b).totalDegree)
-  rw [map_sub, hom_comp_zero (q_isHomogeneous m) hne2, zero_sub, dvd_neg] at hcomp
-  exact htop_nd hcomp
-
-private lemma scalarMod_of_totalDegree_zero {m : ℕ} {p f : Poly m}
-    (h0 : (red p f).totalDegree = 0) : OMA.S_mo_441028.scalarMod p f := by
-  have hmk : Ideal.Quotient.mk (Ideal.span {p}) f =
-      Ideal.Quotient.mk (Ideal.span {p}) (red p f) :=
-    (mk_eq_iff_dvd p f (red p f)).mpr (dvd_sub_red p f)
-  have hC : red p f = C (coeff 0 (red p f)) := totalDegree_eq_zero_iff_eq_C.mp h0
-  exact ⟨coeff 0 (red p f), hmk.trans (congrArg _ hC)⟩
-
-private lemma part2 {m D : ℕ} {p : Poly m} (hm : 2 ≤ m) (hD : 3 ≤ D)
-    (hp_hom : p.IsHomogeneous D) (hp_irr : Irreducible p) :
-    OMA.S_mo_441028.passes p := by
-  intro a b hmk
-  have hq_ne : Ideal.Quotient.mk (Ideal.span {p}) (OMA.S_mo_441028.q m) ≠ 0 := by
-    intro h0
-    rw [← map_zero (Ideal.Quotient.mk (Ideal.span {p})), mk_eq_iff_dvd, sub_zero] at h0
-    have hcomp := dvd_homogeneousComponent_of_dvd hp_hom h0 2
-    rw [hom_comp_self (q_isHomogeneous m)] at hcomp
-    rcases hcomp with ⟨t, ht⟩
-    have hq_nz : OMA.S_mo_441028.q m ≠ 0 := by
-      intro hqz
-      have h1 := congrArg (coeff (Finsupp.single (Sum.inl ⟨0, by omega⟩) 1 +
-        Finsupp.single (Sum.inr ⟨0, by omega⟩) 1)) hqz
-      unfold OMA.S_mo_441028.q at h1
-      rw [coeff_sum, coeff_zero] at h1
-      rw [Finset.sum_eq_single (⟨0, by omega⟩ : Fin m)] at h1
-      · rw [X, X, monomial_mul, one_mul, coeff_monomial, if_pos rfl] at h1
-        exact one_ne_zero h1
-      · intro k _ hkne
-        rw [X, X, monomial_mul, one_mul, coeff_monomial, if_neg]
-        intro heq
-        have hval := congrArg (fun f : (Fin m ⊕ Fin m) →₀ ℕ => f (Sum.inl k)) heq
-        simp [Finsupp.single_eq_of_ne (fun h' => hkne (Sum.inl.inj h'))] at hval
-      · intro hnot; exact absurd (Finset.mem_univ _) hnot
-    have ht_nz : t ≠ 0 := by
-      rintro rfl
-      rw [mul_zero] at ht
-      exact hq_nz ht
-    have hp_nz : p ≠ 0 := hp_irr.ne_zero
-    have hdeg_p : p.totalDegree = D := hp_hom.totalDegree hp_nz
-    have hdeg_q : (OMA.S_mo_441028.q m).totalDegree = 2 := (q_isHomogeneous m).totalDegree hq_nz
-    have hmul := totalDegree_mul_eq hp_nz ht_nz
-    rw [← ht, hdeg_q, hdeg_p] at hmul
-    omega
-  have hsum := degree_sum_eq_two hp_hom hp_irr hq_ne hmk
-  by_cases ha0 : (red p a).totalDegree = 0
-  · exact Or.inl (scalarMod_of_totalDegree_zero ha0)
-  · by_cases hb0 : (red p b).totalDegree = 0
-    · exact Or.inr (scalarMod_of_totalDegree_zero hb0)
-    · exfalso
-      have ha1 : (red p a).totalDegree = 1 := by omega
-      have hb1 : (red p b).totalDegree = 1 := by omega
-      have hmka : Ideal.Quotient.mk (Ideal.span {p}) (red p a) =
-          Ideal.Quotient.mk (Ideal.span {p}) a :=
-        ((mk_eq_iff_dvd p a (red p a)).mpr (dvd_sub_red p a)).symm
-      have hmkb : Ideal.Quotient.mk (Ideal.span {p}) (red p b) =
-          Ideal.Quotient.mk (Ideal.span {p}) b :=
-        ((mk_eq_iff_dvd p b (red p b)).mpr (dvd_sub_red p b)).symm
-      rw [← hmka, ← hmkb, ← map_mul, mk_eq_iff_dvd] at hmk
-      rcases hmk with ⟨t, ht⟩
-      have h2 := congrArg (homogeneousComponent 2) ht
-      rw [map_sub, hom_comp_self (q_isHomogeneous m),
-          homogeneousComponent_mul_of_isHomogeneous hp_hom t 2, if_neg (by omega)] at h2
-      have hmul2 : homogeneousComponent 2 (red p a * red p b) =
-          homogeneousComponent 1 (red p a) * homogeneousComponent 1 (red p b) := by
-        simpa [ha1, hb1] using homogeneousComponent_mul_top (red p a) (red p b)
-      rw [hmul2] at h2
-      have hq_eq : OMA.S_mo_441028.q m =
-          homogeneousComponent 1 (red p a) * homogeneousComponent 1 (red p b) :=
-        sub_eq_zero.mp h2
-      exact q_ne_mul_linear hm (homogeneousComponent_isHomogeneous 1 (red p a))
-        (homogeneousComponent_isHomogeneous 1 (red p b)) hq_eq
-
-private lemma part3 {m : ℕ} {p : Poly m} (hp_hom : p.IsHomogeneous 2) (hp_irr : Irreducible p)
-    (hq_ne : Ideal.Quotient.mk (Ideal.span {p}) (OMA.S_mo_441028.q m) ≠ 0) :
-    (¬ OMA.S_mo_441028.passes p ↔ ∃ (a b : Poly m) (c : ℂ),
-      a.totalDegree = 1 ∧ b.totalDegree = 1 ∧ OMA.S_mo_441028.q m - C c * p = a * b) := by
-  have hp_nz : p ≠ 0 := hp_irr.ne_zero
-  have hdeg_p : p.totalDegree = 2 := hp_hom.totalDegree hp_nz
-  constructor
-  · intro hnp
-    unfold OMA.S_mo_441028.passes at hnp
-    push Not at hnp
-    rcases hnp with ⟨a, b, hmk, hna, hnb⟩
-    have hsum := degree_sum_eq_two hp_hom hp_irr hq_ne hmk
-    have ha0 : (red p a).totalDegree ≠ 0 := fun h0 => hna (scalarMod_of_totalDegree_zero h0)
-    have hb0 : (red p b).totalDegree ≠ 0 := fun h0 => hnb (scalarMod_of_totalDegree_zero h0)
-    have ha1 : (red p a).totalDegree = 1 := by omega
-    have hb1 : (red p b).totalDegree = 1 := by omega
-    have hmka : Ideal.Quotient.mk (Ideal.span {p}) (red p a) =
-        Ideal.Quotient.mk (Ideal.span {p}) a :=
-      ((mk_eq_iff_dvd p a (red p a)).mpr (dvd_sub_red p a)).symm
-    have hmkb : Ideal.Quotient.mk (Ideal.span {p}) (red p b) =
-        Ideal.Quotient.mk (Ideal.span {p}) b :=
-      ((mk_eq_iff_dvd p b (red p b)).mpr (dvd_sub_red p b)).symm
-    rw [← hmka, ← hmkb, ← map_mul, mk_eq_iff_dvd] at hmk
-    rcases hmk with ⟨t, ht⟩
-    have hdeg_t : t.totalDegree = 0 := by
-      by_cases ht0 : t = 0
-      · simp [ht0]
-      · have hmul := totalDegree_mul_eq hp_nz ht0
-        have hle_lhs : (OMA.S_mo_441028.q m - red p a * red p b).totalDegree ≤ 2 := by
-          refine le_trans (totalDegree_sub _ _) (max_le ?_ ?_)
-          · by_cases hq0 : OMA.S_mo_441028.q m = 0
-            · simp [hq0]
-            · rw [(q_isHomogeneous m).totalDegree hq0]
-          · refine le_trans (totalDegree_mul _ _) ?_
-            omega
-        rw [← ht, hdeg_p] at hmul
-        omega
-    have htC : t = C (coeff 0 t) := totalDegree_eq_zero_iff_eq_C.mp hdeg_t
-    let a1 := homogeneousComponent 1 (red p a)
-    let b1 := homogeneousComponent 1 (red p b)
-    have ha1_nz : a1 ≠ 0 := by
-      have ha_nz : red p a ≠ 0 := by
-        intro h0; rw [h0, totalDegree_zero] at ha1; omega
-      simpa [a1, ha1] using homogeneousComponent_top_ne_zero ha_nz
-    have hb1_nz : b1 ≠ 0 := by
-      have hb_nz : red p b ≠ 0 := by
-        intro h0; rw [h0, totalDegree_zero] at hb1; omega
-      simpa [b1, hb1] using homogeneousComponent_top_ne_zero hb_nz
-    have ha1_deg : a1.totalDegree = 1 := (homogeneousComponent_isHomogeneous 1 (red p a)).totalDegree ha1_nz
-    have hb1_deg : b1.totalDegree = 1 := (homogeneousComponent_isHomogeneous 1 (red p b)).totalDegree hb1_nz
-    have h2 := congrArg (homogeneousComponent 2) ht
-    rw [map_sub, hom_comp_self (q_isHomogeneous m),
-        homogeneousComponent_mul_of_isHomogeneous hp_hom t 2, if_pos le_rfl] at h2
-    have hmul2 : homogeneousComponent 2 (red p a * red p b) = a1 * b1 := by
-      simpa [a1, b1, ha1, hb1] using homogeneousComponent_mul_top (red p a) (red p b)
-    have ht0_comp : homogeneousComponent 0 t = C (coeff 0 t) := by
-      conv_lhs => rw [htC]
-      exact hom_comp_self (isHomogeneous_C _ _)
-    rw [hmul2, Nat.sub_self, ht0_comp, mul_comm p] at h2
-    refine ⟨a1, b1, coeff 0 t, ha1_deg, hb1_deg, ?_⟩
-    linear_combination h2
-  · rintro ⟨a, b, c, ha1, hb1, hrel⟩ hpass
-    have hmk : Ideal.Quotient.mk (Ideal.span {p}) (OMA.S_mo_441028.q m) =
-        Ideal.Quotient.mk (Ideal.span {p}) a * Ideal.Quotient.mk (Ideal.span {p}) b := by
-      rw [← map_mul, mk_eq_iff_dvd]
-      refine ⟨C c, ?_⟩
-      linear_combination hrel
-    have hnot_sc : ∀ u : Poly m, u.totalDegree = 1 → ¬ OMA.S_mo_441028.scalarMod p u := by
-      intro u hu1 hsc
-      rcases (scalarMod_iff p u).mp hsc with ⟨r, t, ht⟩
-      have ht0 : t = 0 := by
-        by_contra ht_nz
-        have hmul := totalDegree_mul_eq hp_nz ht_nz
-        have hle : (u - C r).totalDegree ≤ 1 := by
-          refine le_trans (totalDegree_sub _ _) ?_
-          rw [totalDegree_C, hu1]
-          omega
-        rw [← ht, hdeg_p] at hmul
-        omega
-      rw [ht0, mul_zero, sub_eq_zero] at ht
-      rw [ht, totalDegree_C] at hu1
-      omega
-    rcases hpass a b hmk with hsa | hsb
-    · exact hnot_sc a ha1 hsa
-    · exact hnot_sc b hb1 hsb
-
-private lemma main_proof : ∀ (m : ℕ) (p : Poly m),
-    (OMA.S_mo_441028.passes p ↔ ∀ D, ¬ OMA.S_mo_441028.failsAt D p) ∧
-    ((2 ≤ m) → ∀ D, 3 ≤ D → p.IsHomogeneous D → Irreducible p → OMA.S_mo_441028.passes p) ∧
-    (p.IsHomogeneous 2 → Irreducible p →
-      Ideal.Quotient.mk (Ideal.span {p}) (OMA.S_mo_441028.q m) ≠ 0 →
-      (¬ OMA.S_mo_441028.passes p ↔ ∃ (a b : Poly m) (c : ℂ),
-        a.totalDegree = 1 ∧ b.totalDegree = 1 ∧ OMA.S_mo_441028.q m - C c * p = a * b)) := by
+theorem sol : type_of% @OMA.S_mo_441028.main := by
   intro m p
-  exact ⟨part1 p, fun hm _ hD hhom hirr => part2 hm hD hhom hirr, part3⟩
+  refine ⟨?_, ?_, ?_⟩
+  · constructor
+    · rintro hpass D ⟨a, b, t, ha, hb, ht, heq, hna, hnb⟩
+      rcases hpass a b ((prod_iff _ _ _).2 ((memK_iff _ _).2 ⟨t, heq⟩)) with hs | hs
+      · exact hna (scalarAt_of p a D ha hs)
+      · exact hnb (scalarAt_of p b D hb hs)
+    · intro h
+      by_contra hpass
+      unfold passes at hpass
+      push Not at hpass
+      obtain ⟨a, b, hab, hna, hnb⟩ := hpass
+      obtain ⟨t, ht⟩ := (memK_iff _ _).1 ((prod_iff _ _ _).1 hab)
+      apply h (max a.totalDegree (max b.totalDegree t.totalDegree))
+      refine ⟨a, b, t, le_max_left _ _, by omega, by omega, ht, ?_, ?_⟩
+      · rintro ⟨c, t', _, e⟩
+        exact hna ((scalarMod_iff _ _).2 ⟨c, (memK_iff _ _).2 ⟨t', e⟩⟩)
+      · rintro ⟨c, t', _, e⟩
+        exact hnb ((scalarMod_iff _ _).2 ⟨c, (memK_iff _ _).2 ⟨t', e⟩⟩)
+  · intro hm D hD hhom hirr a b hab
+    have hK := compK hhom
+    have := prime_of_irr hirr
+    by_contra hcon
+    rw [not_or] at hcon
+    have ha : ∀ c : ℂ, a - C c ∉ Ideal.span {p} :=
+      fun c h => hcon.1 ((scalarMod_iff _ _).2 ⟨c, h⟩)
+    have hb : ∀ c : ℂ, b - C c ∉ Ideal.span {p} :=
+      fun c h => hcon.2 ((scalarMod_iff _ _).2 ⟨c, h⟩)
+    obtain ⟨h1, h2, h3, h4⟩ := key _ hK a b ((prod_iff _ _ _).1 hab) ha hb
+    have hx := comb _ a b _ _ ((prod_iff _ _ _).1 hab) h1 h2
+    obtain ⟨t, ht⟩ := (memK_iff _ _).1 hx
+    have hxh : (q m - homogeneousComponent 1 a * homogeneousComponent 1 b).IsHomogeneous 2 :=
+      q_hom.sub ((homogeneousComponent_isHomogeneous 1 a).mul
+        (homogeneousComponent_isHomogeneous 1 b))
+    by_cases ht0 : t = 0
+    · rw [ht0, mul_zero, sub_eq_zero] at ht
+      exact q_not_prod hm _ _ (homogeneousComponent_isHomogeneous 1 a)
+        (homogeneousComponent_isHomogeneous 1 b) ht
+    · have e1 := low p t D hhom hirr.ne_zero ht0
+      rw [← ht] at e1
+      have hne : q m - homogeneousComponent 1 a * homogeneousComponent 1 b ≠ 0 := by
+        rw [ht]; exact mul_ne_zero hirr.ne_zero ht0
+      rw [hxh.totalDegree hne] at e1
+      omega
+  · intro hhom hirr hq0
+    have hK := compK hhom
+    have := prime_of_irr hirr
+    constructor
+    · intro hnp
+      unfold passes at hnp
+      push Not at hnp
+      obtain ⟨a, b, hab, hna, hnb⟩ := hnp
+      have ha : ∀ c : ℂ, a - C c ∉ Ideal.span {p} :=
+        fun c h => hna ((scalarMod_iff _ _).2 ⟨c, h⟩)
+      have hb : ∀ c : ℂ, b - C c ∉ Ideal.span {p} :=
+        fun c h => hnb ((scalarMod_iff _ _).2 ⟨c, h⟩)
+      obtain ⟨h1, h2, h3, h4⟩ := key _ hK a b ((prod_iff _ _ _).1 hab) ha hb
+      have hx := comb _ a b _ _ ((prod_iff _ _ _).1 hab) h1 h2
+      obtain ⟨t, ht⟩ := (memK_iff _ _).1 hx
+      have hxh : (q m - homogeneousComponent 1 a * homogeneousComponent 1 b).IsHomogeneous 2 :=
+        q_hom.sub ((homogeneousComponent_isHomogeneous 1 a).mul
+          (homogeneousComponent_isHomogeneous 1 b))
+      have htC : t = C (coeff 0 t) := by
+        by_cases ht0 : t = 0
+        · rw [ht0]; simp
+        · have e1 := low p t 2 hhom hirr.ne_zero ht0
+          rw [← ht] at e1
+          have hne : q m - homogeneousComponent 1 a * homogeneousComponent 1 b ≠ 0 := by
+            rw [ht]; exact mul_ne_zero hirr.ne_zero ht0
+          rw [hxh.totalDegree hne] at e1
+          exact totalDegree_eq_zero_iff_eq_C.1 (by omega)
+      have hA0 : homogeneousComponent 1 a ≠ 0 := fun h => h3 (by rw [h]; exact Ideal.zero_mem _)
+      have hB0 : homogeneousComponent 1 b ≠ 0 := fun h => h4 (by rw [h]; exact Ideal.zero_mem _)
+      refine ⟨homogeneousComponent 1 a, homogeneousComponent 1 b, coeff 0 t,
+        (homogeneousComponent_isHomogeneous 1 a).totalDegree hA0,
+        (homogeneousComponent_isHomogeneous 1 b).totalDegree hB0, ?_⟩
+      rw [htC] at ht
+      linear_combination ht
+    · rintro ⟨a, b, c, ha, hb, e⟩ hpass
+      have notS : ∀ x : Poly m, x.totalDegree = 1 → ¬ scalarMod p x := by
+        intro x hx hs
+        obtain ⟨c', hc'⟩ := (scalarMod_iff _ _).1 hs
+        obtain ⟨t, ht⟩ := (memK_iff _ _).1 hc'
+        by_cases ht0 : t = 0
+        · rw [ht0, mul_zero, sub_eq_zero] at ht
+          rw [ht, totalDegree_C] at hx
+          exact absurd hx (by norm_num)
+        · have e1 := low p t 2 hhom hirr.ne_zero ht0
+          have h2 := totalDegree_sub x (C c')
+          rw [totalDegree_C, ht, ← e1, hx] at h2
+          omega
+      rcases hpass a b ((prod_iff _ _ _).2 ((memK_iff _ _).2 ⟨C c, by linear_combination e⟩))
+        with hs | hs
+      · exact notS a ha hs
+      · exact notS b hb hs
 
-end OMA.S_mo_441028_Proof
+end OMA.P_mo_441028
 
-theorem OMA.solution : type_of% @OMA.S_mo_441028.main :=
-  OMA.S_mo_441028_Proof.main_proof
+theorem OMA.solution : type_of% @OMA.S_mo_441028.main := OMA.P_mo_441028.sol

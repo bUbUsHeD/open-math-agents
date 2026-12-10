@@ -1,91 +1,111 @@
-import Mathlib
+import Mathlib.Analysis.Calculus.ContDiff.Basic
+import Mathlib.Analysis.Calculus.Deriv.Basic
+import Mathlib.MeasureTheory.Integral.IntervalIntegral.Basic
+import Mathlib.Analysis.Real.Sqrt
+import Mathlib.Analysis.Calculus.IteratedDeriv.Defs
 
 /-!
-MathOverflow 491098: continuity from flat distance to smooth distance under
-planar curve shortening flow.
-Source: https://mathoverflow.net/questions/491098
+# Extinction-point stability for planar curve shortening
+Left to Solve: https://lefttosolve.com/p/mo-491098
+Primary source: https://mathoverflow.net/questions/491098/does-curve-shortening-flow-turn-closeness-in-flat-norm-to-closeness-in-c-infty
 
-We use the closed-curve setting of the question's extinction-time formulation.
-A curve is a regular, one-periodic parametrization that is injective modulo
-integers. Positive orientation selects the usual boundary current of its
-bounded Jordan domain. The flat norm is its standard dual definition on smooth
-compactly supported one-forms, with both the form and its exterior derivative
-bounded by one. No graphical-closeness assumption is imposed on the initial
-curves.
-
-The geometric flow equation specifies only normal velocity, so tangential
-reparametrization is unrestricted. A flow is followed to its extinction point;
-this prevents an arbitrary truncation of its lifetime. Smooth closeness means
-closeness in every finite C^m neighborhood, modulo smooth circle
-reparametrization, which is the C^infinity topology on unparametrized curves.
-The conclusion also requires the comparison curve to survive until time T.
+We state both the fixed-time C-infinity question and the explicitly
+weaker extinction-point question.
 -/
+
+open Set
+open scoped Interval ContDiff
 
 namespace OMA.S_mo_491098
 
-open Set MeasureTheory
-open scoped ContDiff InnerProductSpace
-
-abbrev Plane := EuclideanSpace ℝ (Fin 2)
+abbrev Plane := ℝ × ℝ
 abbrev Curve := ℝ → Plane
-abbrev OneForm := Plane → Plane →L[ℝ] ℝ
+abbrev Evolution := ℝ → Curve
 
-/-- Positively oriented smooth embedded closed curves, parametrized with period one. -/
-def IsEmbeddedClosedCurve (c : Curve) : Prop :=
+def dot (x y : Plane) : ℝ := x.1*y.1+x.2*y.2
+
+noncomputable def euclideanLength (x : Plane) : ℝ := Real.sqrt (dot x x)
+
+def IsJordan (c : Curve) : Prop :=
   ContDiff ℝ ∞ c ∧ Function.Periodic c 1 ∧
-  (∀ s, deriv c s ≠ 0) ∧
-  (∀ s t, c s = c t ↔ ∃ k : ℤ, s - t = k) ∧
-  0 < ∫ s in (0 : ℝ)..1,
-    (c s) 0 * (deriv c s) 1 - (c s) 1 * (deriv c s) 0
+  InjOn c (Ico 0 1) ∧ ∀ s, deriv c s ≠ 0
 
-/-- Coefficient of dx ∧ dy in the exterior derivative of a one-form. -/
-noncomputable def curl (w : OneForm) (x : Plane) : ℝ :=
-  let e := EuclideanSpace.basisFun (Fin 2) ℝ
-  (fderiv ℝ w x (e 0)) (e 1) - (fderiv ℝ w x (e 1)) (e 0)
+/-- The classical Euclidean curvature vector. -/
+noncomputable def curvature (c : Curve) (s : ℝ) : Plane :=
+  let v := deriv c s
+  let a := deriv (deriv c) s
+  let vv := dot v v
+  (1/vv) • a - (dot v a/vv^2) • v
 
-def IsFlatTest (w : OneForm) : Prop :=
-  ContDiff ℝ ∞ w ∧ HasCompactSupport w ∧
-  (∀ x, ‖w x‖ ≤ 1) ∧ (∀ x, |curl w x| ≤ 1)
-
-noncomputable def current (c : Curve) (w : OneForm) : ℝ :=
-  ∫ s in (0 : ℝ)..1, w (c s) (deriv c s)
-
-/-- Flat distance of the two oriented boundary currents. -/
-noncomputable def flatDistance (c d : Curve) : ℝ :=
-  sSup {r : ℝ | ∃ w : OneForm, IsFlatTest w ∧ r = |current c w - current d w|}
-
-/-- Orthogonal projection to the line normal to the tangent at parameter s. -/
-noncomputable def normalPart (c : Curve) (s : ℝ) (v : Plane) : Plane :=
-  v - (⟪v, deriv c s⟫_ℝ / ‖deriv c s‖ ^ 2) • deriv c s
-
-noncomputable def curvatureVector (c : Curve) (s : ℝ) : Plane :=
-  (‖deriv c s‖ ^ 2)⁻¹ • normalPart c s (deriv (deriv c) s)
-
-/-- A smooth geometric curve-shortening flow up to its finite extinction time. -/
-def IsExtinguishingFlow (Γ : ℝ → Curve) (τ : ℝ) : Prop :=
+/-- Velocity may differ from the curvature vector by a tangent vector,
+allowing different smooth parametrizations of the same geometric flow. -/
+def IsShortening (F : Evolution) (τ : ℝ) : Prop :=
   0 < τ ∧
-  ContDiffOn ℝ ∞ (fun q : ℝ × ℝ => Γ q.1 q.2) (Ico 0 τ ×ˢ univ) ∧
-  (∀ t ∈ Ico 0 τ, IsEmbeddedClosedCurve (Γ t)) ∧
-  (∀ t ∈ Ioo 0 τ, ∀ s,
-    normalPart (Γ t) s (deriv (fun u => Γ u s) t) = curvatureVector (Γ t) s) ∧
-  ∃ p : Plane, ∀ ε : ℝ, 0 < ε → ∃ δ : ℝ, 0 < δ ∧
-    ∀ t, 0 ≤ t → τ - δ < t → t < τ → ∀ s ∈ Icc (0 : ℝ) 1, dist (Γ t s) p < ε
+  ContinuousOn (fun p : Plane => F p.1 p.2) (Ico 0 τ ×ˢ univ) ∧
+  ContDiffOn ℝ ∞ (fun p : Plane => F p.1 p.2) (Ioo 0 τ ×ˢ univ) ∧
+  (∀ t ∈ Ico 0 τ, IsJordan (F t)) ∧
+  ∀ t ∈ Ioo 0 τ, ∀ s, ∃ tangentialSpeed : ℝ,
+    deriv (fun u => F u s) t =
+      curvature (F t) s + tangentialSpeed • deriv (F t) s
 
-/-- A finite-order smooth neighborhood of an unparametrized oriented curve. -/
-def SmoothClose (m : ℕ) (ε : ℝ) (c d : Curve) : Prop :=
-  ∃ φ : ℝ ≃ₜ ℝ, ContDiff ℝ ∞ φ ∧ ContDiff ℝ ∞ φ.symm ∧
-    (∀ s, φ (s + 1) = φ s + 1) ∧
-    ∀ j ≤ m, ∀ s ∈ Icc (0 : ℝ) 1,
-      ‖iteratedDeriv j (d ∘ φ) s - iteratedDeriv j c s‖ < ε
+def ExtinguishesAt (F : Evolution) (τ : ℝ) (p : Plane) : Prop :=
+  ∀ ε > 0, ∃ a ∈ Ioo 0 τ, ∀ t ∈ Ioo a τ, ∀ s,
+    euclideanLength (F t s - p) < ε
 
-/-- Positive-time curve shortening is continuous from flat to smooth topology. -/
-theorem main :
-    ∀ (Γ : ℝ → Curve) (τ T : ℝ), IsExtinguishingFlow Γ τ →
-      0 < T → T < τ → ∀ (m : ℕ) (ε₀ : ℝ), 0 < ε₀ →
-        ∃ ε₁ : ℝ, 0 < ε₁ ∧
-          ∀ (S : ℝ → Curve) (σ : ℝ), IsExtinguishingFlow S σ →
-            flatDistance (Γ 0) (S 0) < ε₁ →
-              T < σ ∧ SmoothClose m ε₀ (Γ T) (S T) := by
+/-- A smooth compactly supported one-form A dx + B dy with comass
+at most 1, whose exterior derivative has comass at most 1. -/
+def FlatTest (A B : Plane → ℝ) : Prop :=
+  ContDiff ℝ ∞ A ∧ ContDiff ℝ ∞ B ∧
+  HasCompactSupport A ∧ HasCompactSupport B ∧
+  ∀ p : Plane,
+    euclideanLength (A p, B p) ≤ 1 ∧
+    |fderiv ℝ B p (1, 0) - fderiv ℝ A p (0, 1)| ≤ 1
+
+noncomputable def integrateForm (c : Curve) (A B : Plane → ℝ) : ℝ :=
+  ∫ s in (0 : ℝ)..1,
+    A (c s) * (deriv c s).1 + B (c s) * (deriv c s).2
+
+/-- Strict flat-distance bound for the difference of the two oriented
+current cycles, written in dual form. The common margin b implements
+a strict bound on the supremum over all the tests. -/
+def FlatClose (c d : Curve) (ε : ℝ) : Prop :=
+  ∃ b : ℝ, b < ε ∧
+    ∀ A B, FlatTest A B →
+      |integrateForm c A B - integrateForm d A B| ≤ b
+
+/-- Continuity of the extinction point as the initial current varies
+in the flat norm. The classical smooth flows are assumed given. -/
+def ExtinctionStability : Prop :=
+  ∀ (F : Evolution) (τ : ℝ) (p : Plane),
+    IsShortening F τ → ExtinguishesAt F τ p →
+    ∀ ε > 0, ∃ δ > 0,
+      ∀ (G : Evolution) (σ : ℝ) (q : Plane),
+        IsShortening G σ → ExtinguishesAt G σ q →
+        FlatClose (F 0) (G 0) δ → euclideanLength (q - p) < ε
+
+/-- A smooth strictly increasing lift of a circle reparametrization. -/
+def CircleReparametrization (ψ : ℝ → ℝ) : Prop :=
+  ContDiff ℝ ∞ ψ ∧ (∀ s, ψ (s+1) = ψ s + 1) ∧ ∀ s, 0 < deriv ψ s
+
+/-- The k-th neighborhood tests in the smooth topology, up to an
+orientation-preserving circle reparametrization. -/
+def SmoothCloseAtOrder (c d : Curve) (k : ℕ) (ε : ℝ) : Prop :=
+  ∃ ψ : ℝ → ℝ, CircleReparametrization ψ ∧
+    ∀ j ≤ k, ∀ s ∈ Icc (0 : ℝ) 1,
+      euclideanLength (iteratedDeriv j c s - iteratedDeriv j (d ∘ ψ) s) < ε
+
+def FixedTimeStability : Prop :=
+  ∀ (F : Evolution) (τ : ℝ) (p : Plane),
+    IsShortening F τ → ExtinguishesAt F τ p →
+    ∀ T ∈ Ioo 0 τ, ∀ (k : ℕ) (ε : ℝ), 0 < ε → ∃ δ > 0,
+      ∀ (G : Evolution) (σ : ℝ) (q : Plane),
+        IsShortening G σ → ExtinguishesAt G σ q →
+        FlatClose (F 0) (G 0) δ →
+        T < σ ∧ SmoothCloseAtOrder (F T) (G T) k ε
+
+/-- Statement only; no proof is claimed. -/
+theorem main : FixedTimeStability ∧ ExtinctionStability := by
   sorry
 
 end OMA.S_mo_491098
+

@@ -1,16 +1,11 @@
 import OMAStatements.S_mo_199171
-
 open OMA.S_mo_199171
 
 private lemma ones_covers :
-    ∀ x : Cube 3, hammingDist x 0 = 2 → hammingDist x 1 ≤ 1 := by
-  decide +kernel
-
+    ∀ x : Cube 3, hammingDist x 0 = 2 → hammingDist x 1 ≤ 1 := by decide
 private lemma no_sphere_center :
     ∀ c : Cube 3, hammingDist c 0 = 2 →
-      ∃ x : Cube 3, hammingDist x 0 = 2 ∧ 1 < hammingDist x c := by
-  decide +kernel
-
+      ∃ x : Cube 3, hammingDist x 0 = 2 ∧ 1 < hammingDist x c := by decide
 theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_199171.main) := by
   intro hall
   obtain ⟨X, L, hX, hcover, hmin⟩ := hall 3 2 1 (by decide) (by decide)
@@ -25,5 +20,4 @@ theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_199171.main) := by
   have hc : hammingDist c 0 = 2 := hdc ▸ ((hX d).mp hd).1
   obtain ⟨x, hx, hfar⟩ := no_sphere_center c hc
   obtain ⟨u, hu, hnear⟩ := hcover x hx
-  have huc : u = c := Finset.mem_singleton.mp (hsub hu)
-  exact hfar.not_ge (huc ▸ hnear)
+  grind

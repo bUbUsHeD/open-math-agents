@@ -1,50 +1,49 @@
 import OMAStatements.S_mo_239319
 import Mathlib
 
-/-!
-With g(t) = exp(-t^2/2) we have g' = -t g and g'' = (t^2 - 1) g. Each second partial derivative of
-F = g(x) g(y) g(z) is (coordinate^2 - 1) F, so the Laplacian is (x^2 + y^2 + z^2 - 3) F.
--/
+theorem OMA.aux_g1 (t : ℝ) :
+    HasDerivAt OMA.S_mo_239319.g (-t * OMA.S_mo_239319.g t) t := by
+  have h0 : HasDerivAt (fun x : ℝ => -(x^2/2)) (-t) t := by
+    have h00 := ((hasDerivAt_pow 2 t).div_const 2).fun_neg
+    exact h00.congr_deriv (by norm_num)
+  have h : HasDerivAt (fun x : ℝ => Real.exp (-(x^2/2)))
+      (Real.exp (-(t^2/2)) * (-t)) t := h0.exp
+  have e : OMA.S_mo_239319.g = fun x : ℝ => Real.exp (-(x^2/2)) := rfl
+  rw [e]
+  exact h.congr_deriv (by ring)
+
+theorem OMA.aux_g2 (t : ℝ) :
+    HasDerivAt (fun s : ℝ => -s * OMA.S_mo_239319.g s)
+      ((t^2 - 1) * OMA.S_mo_239319.g t) t := by
+  have h := (hasDerivAt_neg' t).fun_mul (OMA.aux_g1 t)
+  exact h.congr_deriv (by ring)
+
+theorem OMA.aux_dd (a b x : ℝ) :
+    deriv (deriv (fun t => a * OMA.S_mo_239319.g t * b)) x
+      = a * ((x^2 - 1) * OMA.S_mo_239319.g x) * b := by
+  have h1 : deriv (fun t => a * OMA.S_mo_239319.g t * b)
+      = fun t => a * (-t * OMA.S_mo_239319.g t) * b := by
+    funext t
+    exact (((OMA.aux_g1 t).const_mul a).mul_const b).deriv
+  rw [h1]
+  exact (((OMA.aux_g2 x).const_mul a).mul_const b).deriv
 
 theorem OMA.solution : type_of% @OMA.S_mo_239319.main := by
   intro x y z
-  have hg1 : ∀ t, HasDerivAt OMA.S_mo_239319.g (-t * OMA.S_mo_239319.g t) t := by
-    intro t
-    have h := ((hasDerivAt_pow 2 t).div_const 2).neg.exp
-    refine h.congr_deriv ?_
-    have h2 : -((2 : ℕ) * t ^ (2 - 1) / 2 : ℝ) = -t := by norm_num
-    rw [h2, mul_comm]
-    rfl
-  have hg2 : ∀ t, HasDerivAt (fun s => -s * OMA.S_mo_239319.g s)
-      ((t ^ 2 - 1) * OMA.S_mo_239319.g t) t := by
-    intro t
-    refine ((hasDerivAt_id' t).neg.mul (hg1 t)).congr_deriv ?_
-    simp only [Pi.neg_apply]
+  have e1 : (fun t => OMA.S_mo_239319.F t y z)
+      = fun t => 1 * OMA.S_mo_239319.g t * (OMA.S_mo_239319.g y * OMA.S_mo_239319.g z) := by
+    funext t
+    simp only [OMA.S_mo_239319.F]
     ring
-  have d1 : deriv (fun t => OMA.S_mo_239319.F t y z) = fun t =>
-      -t * OMA.S_mo_239319.g t * OMA.S_mo_239319.g y * OMA.S_mo_239319.g z := by
+  have e2 : (fun t => OMA.S_mo_239319.F x t z)
+      = fun t => OMA.S_mo_239319.g x * OMA.S_mo_239319.g t * OMA.S_mo_239319.g z := by
     funext t
-    exact (((hg1 t).mul_const _).mul_const _).deriv
-  have e1 : deriv (fun t =>
-      -t * OMA.S_mo_239319.g t * OMA.S_mo_239319.g y * OMA.S_mo_239319.g z) x =
-      (x ^ 2 - 1) * OMA.S_mo_239319.g x * OMA.S_mo_239319.g y * OMA.S_mo_239319.g z :=
-    (((hg2 x).mul_const _).mul_const _).deriv
-  have d2 : deriv (fun t => OMA.S_mo_239319.F x t z) = fun t =>
-      OMA.S_mo_239319.g x * (-t * OMA.S_mo_239319.g t) * OMA.S_mo_239319.g z := by
+    simp only [OMA.S_mo_239319.F]
+  have e3 : (fun t => OMA.S_mo_239319.F x y t)
+      = fun t => (OMA.S_mo_239319.g x * OMA.S_mo_239319.g y) * OMA.S_mo_239319.g t * 1 := by
     funext t
-    exact (((hg1 t).const_mul _).mul_const _).deriv
-  have e2 : deriv (fun t =>
-      OMA.S_mo_239319.g x * (-t * OMA.S_mo_239319.g t) * OMA.S_mo_239319.g z) y =
-      OMA.S_mo_239319.g x * ((y ^ 2 - 1) * OMA.S_mo_239319.g y) * OMA.S_mo_239319.g z :=
-    (((hg2 y).const_mul _).mul_const _).deriv
-  have d3 : deriv (fun t => OMA.S_mo_239319.F x y t) = fun t =>
-      OMA.S_mo_239319.g x * OMA.S_mo_239319.g y * (-t * OMA.S_mo_239319.g t) := by
-    funext t
-    exact ((hg1 t).const_mul _).deriv
-  have e3 : deriv (fun t =>
-      OMA.S_mo_239319.g x * OMA.S_mo_239319.g y * (-t * OMA.S_mo_239319.g t)) z =
-      OMA.S_mo_239319.g x * OMA.S_mo_239319.g y * ((z ^ 2 - 1) * OMA.S_mo_239319.g z) :=
-    ((hg2 z).const_mul _).deriv
-  rw [d1, d2, d3, e1, e2, e3]
-  unfold OMA.S_mo_239319.F
+    simp only [OMA.S_mo_239319.F]
+    ring
+  rw [e1, e2, e3, OMA.aux_dd, OMA.aux_dd, OMA.aux_dd]
+  simp only [OMA.S_mo_239319.F]
   ring

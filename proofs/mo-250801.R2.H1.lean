@@ -1,321 +1,234 @@
 import OMAReductions.R_mo_250801_R2
 import Mathlib
 
-/-!
-# Minkowski 3D short-vector bound for cyclic congruence lattices (`mo-250801.R2.H1`)
+/-! Minkowski's convex body theorem for the ternary congruence lattice: the lattice
+  has covolume at most abc, and the ellipsoid ax²+by²+cz² < 2abc has volume
+  (8√2π/3)·abc > 8·abc, so it contains a nonzero lattice point. -/
 
-Given positive integers `a, b, c` and integers `r, s, t`, consider the open ellipsoid
-`S = {v ∈ ℝ³ | a v₀² + b v₁² + c v₂² < a b c / 2}`.
-Its Lebesgue volume is `(√2 * π / 3) * a b c > a b c`. Partitioning `ℝ³` into unit cubes
-`u + [0, 1)³` (`u ∈ ℤ³`) and translating back to `[0, 1)³`, there exists `w ∈ [0, 1)³` such that
-strictly more than `a b c` integer vectors `u ∈ ℤ³` satisfy `w + u ∈ S`. By the pigeonhole
-principle applied to the congruence map `u ↦ (u₁ - r u₂ mod a, u₂ - s u₀ mod b, u₀ - t u₁ mod c)`
-into `ZMod a × ZMod b × ZMod c` (cardinality `a b c`), two distinct integer vectors `u₁ ≠ u₂`
-share the same residue triple. Their difference `v = u₁ - u₂ ∈ ℤ³ \ {0}` satisfies all three
-congruences and, by `(x - y)² ≤ 2 x² + 2 y²`, satisfies `a v₀² + b v₁² + c v₂² < 2 a b c`.
--/
+open MeasureTheory Module Submodule ZLattice
 
-namespace Mo250801R2H1Proof
+namespace OMA.P_mo_250801_R2_H1
 
-open MeasureTheory ENNReal
-open scoped Pointwise
+/-- integer embedding -/
+noncomputable def emb : (Fin 3 → ℤ) →+ (Fin 3 → ℝ) := AddMonoidHom.compLeft (Int.castAddHom ℝ) (Fin 3)
 
-private lemma vol_ball_fin3 (R : ℝ) (hR : 0 < R) :
-    volume {y : Fin 3 → ℝ | y 0 ^ 2 + y 1 ^ 2 + y 2 ^ 2 < R ^ 2} =
-      ENNReal.ofReal ((4 / 3 : ℝ) * Real.pi * R ^ 3) := by
-  have hpre :
-      {y : Fin 3 → ℝ | y 0 ^ 2 + y 1 ^ 2 + y 2 ^ 2 < R ^ 2} =
-        (@WithLp.toLp 2 (Fin 3 → ℝ)) ⁻¹' Metric.ball (0 : EuclideanSpace ℝ (Fin 3)) R := by
-    ext y
-    simp only [Set.mem_setOf_eq, Set.mem_preimage, Metric.mem_ball, dist_zero_right]
-    rw [EuclideanSpace.norm_eq]
-    have hsum : ∑ i : Fin 3, ‖(WithLp.toLp 2 y) i‖ ^ 2 = y 0 ^ 2 + y 1 ^ 2 + y 2 ^ 2 := by
-      simp [Fin.sum_univ_three, Real.norm_eq_abs, sq_abs]
-    rw [hsum]
-    constructor
-    · intro h
-      have hsq : √(y 0 ^ 2 + y 1 ^ 2 + y 2 ^ 2) < √(R ^ 2) :=
-        Real.sqrt_lt_sqrt (by positivity) h
-      rwa [Real.sqrt_sq hR.le] at hsq
-    · intro h
-      have hsq : √(y 0 ^ 2 + y 1 ^ 2 + y 2 ^ 2) ^ 2 < R ^ 2 :=
-        sq_lt_sq' (by linarith [Real.sqrt_nonneg (y 0 ^ 2 + y 1 ^ 2 + y 2 ^ 2)]) h
-      rwa [Real.sq_sqrt (by positivity)] at hsq
-  rw [hpre, (PiLp.volume_preserving_toLp (Fin 3)).measure_preimage
-    measurableSet_ball.nullMeasurableSet, EuclideanSpace.volume_ball]
-  simp only [Fintype.card_fin, Nat.cast_ofNat]
-  have hgamma : Real.Gamma ((3 : ℝ) / 2 + 1) = (3 / 4 : ℝ) * Real.sqrt Real.pi := by
-    have h1 : Real.Gamma ((3 : ℝ) / 2 + 1) = (3 / 2 : ℝ) * Real.Gamma (3 / 2) :=
-      Real.Gamma_add_one (by norm_num)
-    have h2 : Real.Gamma ((3 : ℝ) / 2) = (1 / 2 : ℝ) * Real.Gamma (1 / 2) := by
-      have : (3 : ℝ) / 2 = (1 / 2 : ℝ) + 1 := by norm_num
-      rw [this, Real.Gamma_add_one (by norm_num)]
-    rw [h1, h2, Real.Gamma_one_half_eq]
-    ring
-  rw [hgamma, ← ENNReal.ofReal_pow hR.le, ← ENNReal.ofReal_mul (pow_nonneg hR.le 3)]
-  congr 1
-  have hpi : 0 < Real.sqrt Real.pi := Real.sqrt_pos.mpr Real.pi_pos
-  have hsq : Real.sqrt Real.pi ^ 2 = Real.pi := Real.sq_sqrt Real.pi_pos.le
-  have h3 : Real.sqrt Real.pi ^ 3 = Real.pi * Real.sqrt Real.pi := by
-    rw [pow_succ, hsq]
-  rw [h3]
-  field_simp [hpi.ne']
+lemma emb_apply (v : Fin 3 → ℤ) (i : Fin 3) : emb v i = (v i : ℝ) := rfl
 
-private lemma vol_ellipsoid_gt (a b c : ℕ) (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) :
-    ((a * b * c : ℕ) : ℝ≥0∞) <
-      volume {v : Fin 3 → ℝ |
-        (a : ℝ) * v 0 ^ 2 + (b : ℝ) * v 1 ^ 2 + (c : ℝ) * v 2 ^ 2 <
-          (a : ℝ) * (b : ℝ) * (c : ℝ) / 2} := by
-  have haR : (0 : ℝ) < a := Nat.cast_pos.mpr ha
-  have hbR : (0 : ℝ) < b := Nat.cast_pos.mpr hb
-  have hcR : (0 : ℝ) < c := Nat.cast_pos.mpr hc
-  have hsqa : 0 < Real.sqrt a := Real.sqrt_pos.mpr haR
-  have hsqb : 0 < Real.sqrt b := Real.sqrt_pos.mpr hbR
-  have hsqc : 0 < Real.sqrt c := Real.sqrt_pos.mpr hcR
-  let d : Fin 3 → ℝ := ![Real.sqrt a, Real.sqrt b, Real.sqrt c]
-  let dinv : Fin 3 → ℝ := ![(Real.sqrt a)⁻¹, (Real.sqrt b)⁻¹, (Real.sqrt c)⁻¹]
-  let T : (Fin 3 → ℝ) ≃ₗ[ℝ] (Fin 3 → ℝ) :=
-    LinearEquiv.ofLinear (Matrix.toLin' (Matrix.diagonal d))
-      (Matrix.toLin' (Matrix.diagonal dinv))
-      (by
-        ext i j
-        simp only [LinearMap.comp_apply, LinearMap.id_apply, Matrix.toLin'_apply,
-          Matrix.mulVec_diagonal, Pi.single_apply, d, dinv]
-        fin_cases i <;> fin_cases j <;> simp [mul_inv_cancel₀, hsqa.ne', hsqb.ne', hsqc.ne'])
-      (by
-        ext i j
-        simp only [LinearMap.comp_apply, LinearMap.id_apply, Matrix.toLin'_apply,
-          Matrix.mulVec_diagonal, Pi.single_apply, d, dinv]
-        fin_cases i <;> fin_cases j <;> simp [inv_mul_cancel₀, hsqa.ne', hsqb.ne', hsqc.ne'])
-  let R : ℝ := Real.sqrt ((a : ℝ) * b * c / 2)
-  have hR : 0 < R := Real.sqrt_pos.mpr (by positivity)
-  have hR2 : R ^ 2 = (a : ℝ) * b * c / 2 := Real.sq_sqrt (by positivity)
-  have hpre :
-      {v : Fin 3 → ℝ |
-        (a : ℝ) * v 0 ^ 2 + (b : ℝ) * v 1 ^ 2 + (c : ℝ) * v 2 ^ 2 <
-          (a : ℝ) * b * c / 2} =
-        T ⁻¹' {y : Fin 3 → ℝ | y 0 ^ 2 + y 1 ^ 2 + y 2 ^ 2 < R ^ 2} := by
-    ext v
-    simp only [Set.mem_setOf_eq, Set.mem_preimage, hR2, T, LinearEquiv.ofLinear_apply,
-      Matrix.toLin'_apply, Matrix.mulVec_diagonal, d, Matrix.cons_val_zero, Matrix.cons_val_one,
-      Matrix.cons_val]
-    rw [mul_pow, mul_pow, mul_pow, Real.sq_sqrt haR.le, Real.sq_sqrt hbR.le, Real.sq_sqrt hcR.le]
-  rw [hpre, Measure.addHaar_preimage_linearEquiv volume T, vol_ball_fin3 R hR]
-  have hdet : LinearMap.det (T.symm : (Fin 3 → ℝ) →ₗ[ℝ] (Fin 3 → ℝ)) =
-      (Real.sqrt a * Real.sqrt b * Real.sqrt c)⁻¹ := by
-    change LinearMap.det (Matrix.toLin' (Matrix.diagonal dinv)) = _
-    rw [LinearMap.det_toLin', Matrix.det_diagonal, Fin.prod_univ_three]
-    simp [dinv, mul_inv]
-    ring
-  rw [hdet, abs_of_pos (by positivity : 0 < (Real.sqrt a * Real.sqrt b * Real.sqrt c)⁻¹),
-    ← ENNReal.ofReal_mul (by positivity)]
-  have hcast : ((a * b * c : ℕ) : ℝ≥0∞) = ENNReal.ofReal ((a : ℝ) * b * c) := by
-    rw [ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_mul (by positivity)]
-    simp [ENNReal.ofReal_natCast]
-  rw [hcast]
-  apply ENNReal.ofReal_lt_ofReal_iff (by positivity) |>.mpr
-  have hR3 : R ^ 3 = ((a : ℝ) * b * c / 2) * R := by rw [pow_succ', hR2]; ring
-  have hsq_prod : Real.sqrt a * Real.sqrt b * Real.sqrt c = Real.sqrt ((a : ℝ) * b * c) := by
-    rw [← Real.sqrt_mul haR.le, ← Real.sqrt_mul (by positivity)]
-  have hR_eq : R = Real.sqrt ((a : ℝ) * b * c) / Real.sqrt 2 := by
-    dsimp [R]; exact Real.sqrt_div (by positivity) 2
-  have hval : (Real.sqrt a * Real.sqrt b * Real.sqrt c)⁻¹ *
-      ((4 / 3 : ℝ) * Real.pi * R ^ 3) =
-      (Real.sqrt 2 * Real.pi / 3) * ((a : ℝ) * b * c) := by
-    rw [hR3, hsq_prod, hR_eq]
-    have hsq2 : Real.sqrt 2 ≠ 0 := (Real.sqrt_pos.mpr (by norm_num)).ne'
-    have hsq2_2 : Real.sqrt 2 ^ 2 = 2 := Real.sq_sqrt (by norm_num)
-    have hsqabc : Real.sqrt ((a : ℝ) * b * c) ≠ 0 := (Real.sqrt_pos.mpr (by positivity)).ne'
-    field_simp [hsq2, hsqabc]
-    nlinarith [hsq2_2]
-  rw [hval]
-  have hsq2_gt : (7 / 5 : ℝ) < Real.sqrt 2 := by
-    rw [Real.lt_sqrt (by norm_num)]
-    norm_num
-  have hpi_gt : (3 : ℝ) < Real.pi := Real.pi_gt_three
-  have hcoef : (1 : ℝ) < Real.sqrt 2 * Real.pi / 3 := by nlinarith
-  have habc_pos : (0 : ℝ) < (a : ℝ) * b * c := by positivity
+lemma emb_injective : Function.Injective emb := by
+  intro u v h; funext i; have := congrFun h i; simpa [emb_apply] using this
+
+noncomputable abbrev L₂ : Submodule ℤ (Fin 3 → ℝ) := span ℤ (Set.range (Pi.basisFun ℝ (Fin 3)))
+
+lemma L₂_eq : L₂.toAddSubgroup = (⊤ : AddSubgroup (Fin 3 → ℤ)).map emb := by
+  ext v
+  simp only [Submodule.mem_toAddSubgroup, AddSubgroup.mem_map, AddSubgroup.mem_top, true_and]
+  rw [Module.Basis.mem_span_iff_repr_mem]
+  simp only [Pi.basisFun_repr]
+  constructor
+  · intro h
+    choose w hw using h
+    exact ⟨w, funext fun i => by simpa [emb_apply] using hw i⟩
+  · rintro ⟨w, rfl⟩ i
+    exact ⟨w i, by simp [emb_apply]⟩
+
+lemma covol_L₂ : covolume L₂ = 1 := by
+  rw [covolume_eq_measure_fundamentalDomain L₂ volume
+    (ZSpan.isAddFundamentalDomain (Pi.basisFun ℝ (Fin 3)) volume),
+    ZSpan.volume_real_fundamentalDomain, ← Pi.basisFun_det_apply, Module.Basis.det_self]
+  simp
+
+
+/-- the congruence map -/
+noncomputable def ψ (a b c : ℕ) (r s t : ℤ) : (Fin 3 → ℤ) →+ ZMod a × ZMod b × ZMod c where
+  toFun v := (((v 1 - r * v 2 : ℤ) : ZMod a), ((v 2 - s * v 0 : ℤ) : ZMod b),
+    ((v 0 - t * v 1 : ℤ) : ZMod c))
+  map_zero' := by simp
+  map_add' u v := by
+    simp only [Pi.add_apply]
+    refine Prod.ext ?_ (Prod.ext ?_ ?_) <;> simp <;> ring
+
+lemma index_ker_le (a b c : ℕ) [NeZero a] [NeZero b] [NeZero c] (r s t : ℤ) :
+    (ψ a b c r s t).ker.index ≤ a * b * c := by
+  rw [AddSubgroup.index_ker]
+  calc Nat.card (ψ a b c r s t).range ≤ Nat.card (ZMod a × ZMod b × ZMod c) :=
+        Nat.card_le_card_of_injective _ Subtype.val_injective
+    _ = a * b * c := by simp [Nat.card_prod, Nat.card_zmod, mul_assoc]
+
+noncomputable abbrev L₁ (a b c : ℕ) (r s t : ℤ) : Submodule ℤ (Fin 3 → ℝ) :=
+  ((ψ a b c r s t).ker.map emb).toIntSubmodule
+
+lemma L₁_le (a b c : ℕ) (r s t : ℤ) : L₁ a b c r s t ≤ L₂ := by
+  intro x hx
+  have : x ∈ L₂.toAddSubgroup := by
+    rw [L₂_eq]
+    obtain ⟨v, -, rfl⟩ := hx
+    exact ⟨v, trivial, rfl⟩
+  exact this
+
+instance (a b c : ℕ) (r s t : ℤ) : DiscreteTopology (L₁ a b c r s t) :=
+  DiscreteTopology.of_subset (s := (L₂ : Set (Fin 3 → ℝ))) (inferInstanceAs (DiscreteTopology L₂))
+    (L₁_le a b c r s t)
+
+lemma smul_mem_L₁ (a b c : ℕ) (r s t : ℤ) (i : Fin 3) :
+    ((a * b * c : ℕ) : ℝ) • Pi.single i (1 : ℝ) ∈ L₁ a b c r s t := by
+  refine ⟨fun j => if j = i then ((a * b * c : ℕ) : ℤ) else 0, ?_, ?_⟩
+  · show ψ a b c r s t _ = 0
+    simp only [ψ, AddMonoidHom.coe_mk, ZeroHom.coe_mk]
+    have hA : ((a * b * c : ℕ) : ℤ) = (a : ℤ) * (b * c) := by push_cast; ring
+    have hB : ((a * b * c : ℕ) : ℤ) = (b : ℤ) * (a * c) := by push_cast; ring
+    have hC : ((a * b * c : ℕ) : ℤ) = (c : ℤ) * (a * b) := by push_cast; ring
+    refine Prod.ext ?_ (Prod.ext ?_ ?_) <;>
+      simp only [Prod.fst_zero, Prod.snd_zero] <;>
+      rw [ZMod.intCast_zmod_eq_zero_iff_dvd] <;>
+      fin_cases i <;> simp [hA, hB, hC, Dvd.intro, dvd_mul_right, dvd_sub, dvd_mul_of_dvd_right]
+  · funext j
+    simp only [emb_apply, Pi.smul_apply, smul_eq_mul]
+    by_cases h : j = i
+    · subst h; simp
+    · simp [h, Pi.single_apply]
+
+instance (a b c : ℕ) [NeZero a] [NeZero b] [NeZero c] (r s t : ℤ) :
+    IsZLattice ℝ (L₁ a b c r s t) where
+  span_top := by
+    rw [eq_top_iff, ← (Pi.basisFun ℝ (Fin 3)).span_eq, Submodule.span_le]
+    rintro _ ⟨i, rfl⟩
+    have hN : ((a * b * c : ℕ) : ℝ) ≠ 0 := by
+      have : a * b * c ≠ 0 := by
+        simp [NeZero.ne a, NeZero.ne b, NeZero.ne c]
+      exact_mod_cast this
+    have h := Submodule.smul_mem (span ℝ (L₁ a b c r s t : Set (Fin 3 → ℝ)))
+      ((a * b * c : ℕ) : ℝ)⁻¹ (subset_span (smul_mem_L₁ a b c r s t i))
+    rwa [smul_smul, inv_mul_cancel₀ hN, one_smul, ← Pi.basisFun_apply] at h
+
+lemma covol_L₁_le (a b c : ℕ) [NeZero a] [NeZero b] [NeZero c] (r s t : ℤ) :
+    covolume (L₁ a b c r s t) ≤ a * b * c := by
+  have h := covolume_div_covolume_eq_relIndex (L₁ a b c r s t) L₂ (L₁_le a b c r s t)
+  rw [covol_L₂, div_one] at h
+  rw [h]
+  have : (L₁ a b c r s t).toAddSubgroup.relIndex L₂.toAddSubgroup ≤ a * b * c := by
+    rw [L₂_eq, AddSubgroup.toIntSubmodule_toAddSubgroup, AddSubgroup.relIndex_map_map_of_injective _ _ emb_injective, AddSubgroup.relIndex_top_right]
+    exact index_ker_le a b c r s t
+  exact_mod_cast this
+
+
+/-- diagonal scaling -/
+noncomputable def T (a b c : ℕ) : (Fin 3 → ℝ) →ₗ[ℝ] (Fin 3 → ℝ) :=
+  Matrix.toLin' (Matrix.diagonal ![Real.sqrt a, Real.sqrt b, Real.sqrt c])
+
+lemma det_T (a b c : ℕ) : LinearMap.det (T a b c) = Real.sqrt a * Real.sqrt b * Real.sqrt c := by
+  simp [T, LinearMap.det_toLin', Matrix.det_diagonal, Fin.prod_univ_three]
+
+/-- the ellipsoid -/
+noncomputable def S (a b c : ℕ) : Set (Fin 3 → ℝ) :=
+  T a b c ⁻¹' (WithLp.toLp 2 ⁻¹' Metric.ball (0 : EuclideanSpace ℝ (Fin 3)) (Real.sqrt (2 * a * b * c)))
+
+lemma mem_S {a b c : ℕ} {v : Fin 3 → ℝ} (h : v ∈ S a b c) :
+    a * v 0 ^ 2 + b * v 1 ^ 2 + c * v 2 ^ 2 < 2 * a * b * c := by
+  simp only [S, Set.mem_preimage, mem_ball_zero_iff, EuclideanSpace.norm_eq] at h
+  have hQ : 0 ≤ (a : ℝ) * v 0 ^ 2 + b * v 1 ^ 2 + c * v 2 ^ 2 := by positivity
+  have e : ∑ i, ‖(WithLp.toLp 2 (T a b c v)) i‖ ^ 2 = a * v 0 ^ 2 + b * v 1 ^ 2 + c * v 2 ^ 2 := by
+    simp [T, Fin.sum_univ_three, Matrix.mulVec_diagonal, mul_pow]
+  rw [e] at h
+  exact (Real.sqrt_lt_sqrt_iff hQ).mp h
+
+lemma S_symm (a b c : ℕ) : ∀ x ∈ S a b c, -x ∈ S a b c := by
+  intro x hx
+  simp only [S, Set.mem_preimage, map_neg, mem_ball_zero_iff] at hx ⊢
+  simpa [norm_neg] using hx
+
+lemma S_convex (a b c : ℕ) : Convex ℝ (S a b c) := by
+  have := (convex_ball (0 : EuclideanSpace ℝ (Fin 3)) (Real.sqrt (2 * a * b * c))).linear_preimage
+    ((WithLp.linearEquiv 2 ℝ (Fin 3 → ℝ)).symm.toLinearMap ∘ₗ T a b c)
+  have e : S a b c = ((WithLp.linearEquiv 2 ℝ (Fin 3 → ℝ)).symm.toLinearMap ∘ₗ T a b c) ⁻¹'
+      Metric.ball 0 (Real.sqrt (2 * a * b * c)) := rfl
+  rw [e]; exact this
+
+lemma vol_S (a b c : ℕ) (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) :
+    volume (S a b c) = ENNReal.ofReal (|(Real.sqrt a * Real.sqrt b * Real.sqrt c)⁻¹| *
+      (Real.sqrt (2 * a * b * c) ^ 3 * (Real.pi * 4 / 3))) := by
+  have hd : LinearMap.det (T a b c) ≠ 0 := by
+    rw [det_T]; positivity
+  rw [S, Measure.addHaar_preimage_linearMap _ hd,
+    (PiLp.volume_preserving_toLp (Fin 3)).measure_preimage measurableSet_ball.nullMeasurableSet,
+    EuclideanSpace.volume_ball_fin_three, det_T, ENNReal.ofReal_mul (abs_nonneg _),
+    ENNReal.ofReal_mul (by positivity), ENNReal.ofReal_pow (by positivity)]
+
+lemma key_ineq (a b c : ℕ) (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) :
+    (a * b * c : ℝ) * 2 ^ 3 < |(Real.sqrt a * Real.sqrt b * Real.sqrt c)⁻¹| *
+      (Real.sqrt (2 * a * b * c) ^ 3 * (Real.pi * 4 / 3)) := by
+  set p := Real.sqrt a * Real.sqrt b * Real.sqrt c with hp
+  have hp0 : 0 < p := by positivity
+  have hp2 : p ^ 2 = a * b * c := by
+    rw [hp, mul_pow, mul_pow, Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity),
+      Real.sq_sqrt (by positivity)]
+  have hR : Real.sqrt (2 * a * b * c) = Real.sqrt 2 * p := by
+    rw [hp, ← Real.sqrt_mul (by positivity), ← Real.sqrt_mul (by positivity),
+      ← Real.sqrt_mul (by positivity)]
+    ring_nf
+  have h2 : (1.4 : ℝ) < Real.sqrt 2 := by
+    rw [Real.lt_sqrt (by norm_num)]; norm_num
+  have h22 : Real.sqrt 2 ^ 2 = 2 := Real.sq_sqrt (by norm_num)
+  rw [abs_of_pos (inv_pos.mpr hp0), hR, ← hp2]
+  have hpi := Real.pi_gt_three
+  have : p⁻¹ * ((Real.sqrt 2 * p) ^ 3 * (Real.pi * 4 / 3)) =
+      p ^ 2 * (Real.sqrt 2 * Real.sqrt 2 ^ 2 * (Real.pi * 4 / 3)) := by
+    field_simp
+  rw [this, h22]
+  have hp2pos : 0 < p ^ 2 := by positivity
+  apply mul_lt_mul_of_pos_left _ hp2pos
   nlinarith
 
-private lemma exists_high_multiplicity_point {S : Set (Fin 3 → ℝ)} (hS : MeasurableSet S)
-    (N : ℕ) (hvol : (N : ℝ≥0∞) < volume S) :
-    ∃ (w : Fin 3 → ℝ) (T : Finset (Fin 3 → ℤ)),
-      N < T.card ∧ ∀ u ∈ T, (fun i => w i + (u i : ℝ)) ∈ S := by
-  classical
-  let F₀ : Set (Fin 3 → ℝ) := Set.univ.pi fun _ : Fin 3 => Set.Ico (0 : ℝ) 1
-  have hF₀_meas : MeasurableSet F₀ :=
-    MeasurableSet.univ_pi fun _ => measurableSet_Ico
-  have hF₀_vol : volume F₀ = 1 := by
-    change Measure.pi (fun _ : Fin 3 => (volume : Measure ℝ)) F₀ = 1
-    rw [Measure.pi_pi]
-    simp [Real.volume_Ico]
-  let shift (u : Fin 3 → ℤ) : Fin 3 → ℝ := fun i => (u i : ℝ)
-  have hcover : (⋃ u : Fin 3 → ℤ, shift u +ᵥ F₀) = Set.univ := by
-    ext x
-    simp only [Set.mem_iUnion, Set.mem_univ, iff_true]
-    refine ⟨fun i => ⌊x i⌋, fun i => x i - (⌊x i⌋ : ℝ), ?_, ?_⟩
-    · intro i _
-      exact ⟨Int.fract_nonneg (x i), Int.fract_lt_one (x i)⟩
-    · ext i
-      simp [shift, Pi.add_apply]
-  have hdisj : Pairwise fun u v : Fin 3 → ℤ => Disjoint (shift u +ᵥ F₀) (shift v +ᵥ F₀) := by
-    intro u v huv
-    rw [Set.disjoint_left]
-    rintro x ⟨w₁, hw₁, rfl⟩ ⟨w₂, hw₂, hxeq⟩
-    apply huv
-    ext i
-    have hi : (u i : ℝ) + w₁ i = (v i : ℝ) + w₂ i := by
-      have := congr_fun hxeq i
-      simpa [shift, Pi.add_apply] using this.symm
-    have h1 := hw₁ i (Set.mem_univ i)
-    have h2 := hw₂ i (Set.mem_univ i)
-    have hfl1 : ⌊(u i : ℝ) + w₁ i⌋ = u i := by
-      rw [Int.floor_intCast_add, Int.floor_eq_zero_iff.mpr h1, add_zero]
-    have hfl2 : ⌊(v i : ℝ) + w₂ i⌋ = v i := by
-      rw [Int.floor_intCast_add, Int.floor_eq_zero_iff.mpr h2, add_zero]
-    rw [← hfl1, hi, hfl2]
-  have hS_eq : S = ⋃ u : Fin 3 → ℤ, (S ∩ (shift u +ᵥ F₀)) := by
-    rw [← Set.inter_iUnion, hcover, Set.inter_univ]
-  have hsum_eq : volume S = ∑' u : Fin 3 → ℤ, volume ((-shift u +ᵥ S) ∩ F₀) := by
-    conv_lhs => rw [hS_eq]
-    rw [measure_iUnion (hdisj.mono fun u v h => h.mono Set.inter_subset_right Set.inter_subset_right)
-      (fun u => hS.inter (hF₀_meas.const_vadd _))]
-    congr 1; ext u
-    have hrew : (-shift u +ᵥ S) ∩ F₀ = -shift u +ᵥ (S ∩ (shift u +ᵥ F₀)) := by
-      rw [Set.vadd_set_inter, neg_vadd_vadd]
-    rw [hrew, measure_vadd]
-  rw [hsum_eq, ENNReal.tsum_eq_iSup_sum] at hvol
-  obtain ⟨U, hU⟩ := lt_iSup_iff.mp hvol
-  let g : (Fin 3 → ℝ) → ℝ≥0∞ :=
-    fun w => ∑ u ∈ U, Set.indicator ((-shift u +ᵥ S) ∩ F₀) (fun _ => (1 : ℝ≥0∞)) w
-  have hint : ∫⁻ w in F₀, g w = ∑ u ∈ U, volume ((-shift u +ᵥ S) ∩ F₀) := by
-    dsimp [g]
-    rw [lintegral_finsetSum]
-    · refine Finset.sum_congr rfl fun u _ => ?_
-      have hm : MeasurableSet ((-shift u +ᵥ S) ∩ F₀) := (hS.const_vadd _).inter hF₀_meas
-      rw [lintegral_indicator hm, setLIntegral_const, one_mul,
-        Measure.restrict_apply hm, Set.inter_assoc, Set.inter_self]
-    · intro u _
-      exact measurable_const.indicator ((hS.const_vadd _).inter hF₀_meas)
-  by_contra hno
-  push Not at hno
-  have hg_le : ∀ w ∈ F₀, g w ≤ (N : ℝ≥0∞) := by
-    intro w hw
-    let T := U.filter fun u => (fun i => w i + (u i : ℝ)) ∈ S
-    have hT_le : T.card ≤ N := by
-      by_contra hlt
-      push Not at hlt
-      obtain ⟨u, hu, hnot⟩ := hno w T hlt
-      exact hnot (Finset.mem_filter.mp hu).2
-    have hgw : g w = (T.card : ℝ≥0∞) := by
-      dsimp [g]
-      have hterm : ∀ u ∈ U, Set.indicator ((-shift u +ᵥ S) ∩ F₀) (fun _ => (1 : ℝ≥0∞)) w =
-          if (fun i => w i + (u i : ℝ)) ∈ S then 1 else 0 := by
-        intro u _
-        by_cases hmem : (fun i => w i + (u i : ℝ)) ∈ S
-        · have hmem' : w ∈ (-shift u +ᵥ S) ∩ F₀ := by
-            refine ⟨?_, hw⟩
-            refine ⟨fun i => w i + (u i : ℝ), hmem, ?_⟩
-            ext i; simp [shift]
-          simp [Set.indicator_of_mem hmem', hmem]
-        · have hmem' : w ∉ (-shift u +ᵥ S) ∩ F₀ := by
-            rintro ⟨⟨y, hy, hyw⟩, _⟩
-            apply hmem
-            have : (fun i => w i + (u i : ℝ)) = y := by
-              ext i
-              have := congr_fun hyw i
-              change -(u i : ℝ) + y i = w i at this
-              linarith
-            rwa [this]
-          simp [Set.indicator_of_notMem hmem', hmem]
-      rw [Finset.sum_congr rfl hterm, Finset.sum_boole]
-    rw [hgw]
-    exact Nat.cast_le.mpr hT_le
-  have hle : ∫⁻ w in F₀, g w ≤ (N : ℝ≥0∞) := by
-    calc ∫⁻ w in F₀, g w
-        ≤ ∫⁻ _ in F₀, (N : ℝ≥0∞) := setLIntegral_mono' hF₀_meas hg_le
-      _ = (N : ℝ≥0∞) * volume F₀ := setLIntegral_const F₀ _
-      _ = (N : ℝ≥0∞) := by rw [hF₀_vol, mul_one]
-  rw [hint] at hle
-  exact not_lt_of_ge hle hU
 
-private theorem target_proof : OMA.R_mo_250801_R2.H1 := by
+theorem main (a b c : ℕ) (ha : 0 < a) (hb : 0 < b) (hc : 0 < c) (r s t : ℤ) :
+    ∃ x y z : ℤ, (x ≠ 0 ∨ y ≠ 0 ∨ z ≠ 0) ∧
+      (a : ℤ) ∣ y - r*z ∧ (b : ℤ) ∣ z - s*x ∧ (c : ℤ) ∣ x - t*y ∧
+      (a : ℤ)*x^2 + b*y^2 + c*z^2 < 2*(a*b*c : ℤ) := by
+  have : NeZero a := ⟨ha.ne'⟩
+  have : NeZero b := ⟨hb.ne'⟩
+  have : NeZero c := ⟨hc.ne'⟩
+  let L := L₁ a b c r s t
+  let b₀ := Module.Free.chooseBasis ℤ L
+  have fund := ZLattice.isAddFundamentalDomain b₀ volume
+  have hF : volume (ZSpan.fundamentalDomain (b₀.ofZLatticeBasis ℝ)) =
+      ENNReal.ofReal (covolume L) := by
+    rw [covolume_eq_measure_fundamentalDomain L volume fund,
+      ofReal_measureReal (ZSpan.fundamentalDomain_isBounded _).measure_lt_top.ne]
+  have : Countable L.toAddSubgroup := inferInstanceAs (Countable L)
+  have hcov := covol_L₁_le a b c r s t
+  have hpos := covolume_pos L volume
+  obtain ⟨x, hx0, hxS⟩ := exists_ne_zero_mem_lattice_of_measure_mul_two_pow_lt_measure
+    (L := L.toAddSubgroup) fund (S_symm a b c) (S_convex a b c) (by
+      rw [hF, vol_S a b c ha hb hc, Module.finrank_fin_fun,
+        show (2 : ENNReal) ^ 3 = ENNReal.ofReal (2 ^ 3) by norm_num,
+        ← ENNReal.ofReal_mul hpos.le, ENNReal.ofReal_lt_ofReal_iff (by
+          have := key_ineq a b c ha hb hc; nlinarith)]
+      have := key_ineq a b c ha hb hc
+      nlinarith)
+  obtain ⟨v, hv, hvx⟩ : ∃ v ∈ (ψ a b c r s t).ker, emb v = (x : Fin 3 → ℝ) := x.2
+  have hψ : ψ a b c r s t v = 0 := hv
+  simp only [ψ, AddMonoidHom.coe_mk, ZeroHom.coe_mk, Prod.mk_eq_zero,
+    ZMod.intCast_zmod_eq_zero_iff_dvd] at hψ
+  obtain ⟨h1, h2, h3⟩ := hψ
+  refine ⟨v 0, v 1, v 2, ?_, h1, h2, h3, ?_⟩
+  · by_contra! hz
+    apply hx0
+    apply Subtype.ext
+    rw [← hvx]
+    have : v = 0 := by
+      funext i; fin_cases i
+      · exact hz.1
+      · exact hz.2.1
+      · exact hz.2.2
+    simp [this]
+  · rw [← hvx] at hxS
+    have := mem_S hxS
+    simp only [emb_apply] at this
+    have h' : (((a : ℤ) * v 0 ^ 2 + b * v 1 ^ 2 + c * v 2 ^ 2 : ℤ) : ℝ) <
+        ((2 * (a * b * c : ℤ) : ℤ) : ℝ) := by push_cast; linarith
+    exact_mod_cast h'
+
+end OMA.P_mo_250801_R2_H1
+
+theorem OMA.solution : OMA.R_mo_250801_R2.H1 := by
   intro a b c ha hb hc r s t
-  haveI : NeZero a := ⟨ha.ne'⟩
-  haveI : NeZero b := ⟨hb.ne'⟩
-  haveI : NeZero c := ⟨hc.ne'⟩
-  let S : Set (Fin 3 → ℝ) :=
-    {v : Fin 3 → ℝ |
-      (a : ℝ) * v 0 ^ 2 + (b : ℝ) * v 1 ^ 2 + (c : ℝ) * v 2 ^ 2 <
-        (a : ℝ) * b * c / 2}
-  have hS_open : IsOpen S := by
-    have hcont : Continuous (fun v : Fin 3 → ℝ =>
-        (a : ℝ) * v 0 ^ 2 + (b : ℝ) * v 1 ^ 2 + (c : ℝ) * v 2 ^ 2) := by
-      fun_prop
-    exact isOpen_lt hcont continuous_const
-  have hvol := vol_ellipsoid_gt a b c ha hb hc
-  obtain ⟨w, T, hTcard, hTS⟩ := exists_high_multiplicity_point hS_open.measurableSet (a * b * c) hvol
-  let φ : (Fin 3 → ℤ) → ZMod a × ZMod b × ZMod c :=
-    fun u => (((u 1 - r * u 2 : ℤ) : ZMod a),
-              ((u 2 - s * u 0 : ℤ) : ZMod b),
-              ((u 0 - t * u 1 : ℤ) : ZMod c))
-  have hcard_cod : Fintype.card (ZMod a × ZMod b × ZMod c) = a * b * c := by
-    simp [ZMod.card, mul_assoc]
-  have hlt_card : (Finset.univ : Finset (ZMod a × ZMod b × ZMod c)).card < T.card := by
-    simpa [Finset.card_univ, hcard_cod] using hTcard
-  obtain ⟨u₁, hu₁, u₂, hu₂, hne, hφ⟩ :=
-    Finset.exists_ne_map_eq_of_card_lt_of_maps_to (f := φ) hlt_card (fun _ _ => Finset.mem_univ _)
-  let x : ℤ := u₁ 0 - u₂ 0
-  let y : ℤ := u₁ 1 - u₂ 1
-  let z : ℤ := u₁ 2 - u₂ 2
-  refine ⟨x, y, z, ?_, ?_, ?_, ?_, ?_⟩
-  · by_contra hall
-    push Not at hall
-    apply hne
-    ext i
-    fin_cases i
-    · exact sub_eq_zero.mp hall.1
-    · exact sub_eq_zero.mp hall.2.1
-    · exact sub_eq_zero.mp hall.2.2
-  · rw [← ZMod.intCast_zmod_eq_zero_iff_dvd]
-    have h1 : ((u₁ 1 - r * u₁ 2 : ℤ) : ZMod a) = ((u₂ 1 - r * u₂ 2 : ℤ) : ZMod a) :=
-      congr_arg Prod.fst hφ
-    have : ((y - r * z : ℤ) : ZMod a) =
-        ((u₁ 1 - r * u₁ 2 : ℤ) : ZMod a) - ((u₂ 1 - r * u₂ 2 : ℤ) : ZMod a) := by
-      dsimp [y, z]; push_cast; ring
-    rw [this, h1, sub_self]
-  · rw [← ZMod.intCast_zmod_eq_zero_iff_dvd]
-    have h2 : ((u₁ 2 - s * u₁ 0 : ℤ) : ZMod b) = ((u₂ 2 - s * u₂ 0 : ℤ) : ZMod b) :=
-      congr_arg (fun p => p.2.1) hφ
-    have : ((z - s * x : ℤ) : ZMod b) =
-        ((u₁ 2 - s * u₁ 0 : ℤ) : ZMod b) - ((u₂ 2 - s * u₂ 0 : ℤ) : ZMod b) := by
-      dsimp [z, x]; push_cast; ring
-    rw [this, h2, sub_self]
-  · rw [← ZMod.intCast_zmod_eq_zero_iff_dvd]
-    have h3 : ((u₁ 0 - t * u₁ 1 : ℤ) : ZMod c) = ((u₂ 0 - t * u₂ 1 : ℤ) : ZMod c) :=
-      congr_arg (fun p => p.2.2) hφ
-    have : ((x - t * y : ℤ) : ZMod c) =
-        ((u₁ 0 - t * u₁ 1 : ℤ) : ZMod c) - ((u₂ 0 - t * u₂ 1 : ℤ) : ZMod c) := by
-      dsimp [x, y]; push_cast; ring
-    rw [this, h3, sub_self]
-  · have hmem1 := hTS u₁ hu₁
-    have hmem2 := hTS u₂ hu₂
-    simp only [S, Set.mem_setOf_eq] at hmem1 hmem2
-    have hreal : (a : ℝ) * (x : ℝ) ^ 2 + (b : ℝ) * (y : ℝ) ^ 2 + (c : ℝ) * (z : ℝ) ^ 2 <
-        2 * ((a : ℝ) * b * c) := by
-      have ha0 : (0 : ℝ) ≤ a := Nat.cast_nonneg a
-      have hb0 : (0 : ℝ) ≤ b := Nat.cast_nonneg b
-      have hc0 : (0 : ℝ) ≤ c := Nat.cast_nonneg c
-      have hx : (x : ℝ) ^ 2 ≤ 2 * (w 0 + (u₁ 0 : ℝ)) ^ 2 + 2 * (w 0 + (u₂ 0 : ℝ)) ^ 2 := by
-        dsimp [x]; push_cast; nlinarith [sq_nonneg ((w 0 + (u₁ 0 : ℝ)) + (w 0 + (u₂ 0 : ℝ)))]
-      have hy : (y : ℝ) ^ 2 ≤ 2 * (w 1 + (u₁ 1 : ℝ)) ^ 2 + 2 * (w 1 + (u₂ 1 : ℝ)) ^ 2 := by
-        dsimp [y]; push_cast; nlinarith [sq_nonneg ((w 1 + (u₁ 1 : ℝ)) + (w 1 + (u₂ 1 : ℝ)))]
-      have hz : (z : ℝ) ^ 2 ≤ 2 * (w 2 + (u₁ 2 : ℝ)) ^ 2 + 2 * (w 2 + (u₂ 2 : ℝ)) ^ 2 := by
-        dsimp [z]; push_cast; nlinarith [sq_nonneg ((w 2 + (u₁ 2 : ℝ)) + (w 2 + (u₂ 2 : ℝ)))]
-      nlinarith
-    exact_mod_cast hreal
-
-end Mo250801R2H1Proof
-
-theorem OMA.solution : OMA.R_mo_250801_R2.H1 :=
-  Mo250801R2H1Proof.target_proof
+  exact OMA.P_mo_250801_R2_H1.main a b c ha hb hc r s t

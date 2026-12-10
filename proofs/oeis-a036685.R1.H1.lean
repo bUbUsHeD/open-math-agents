@@ -30,50 +30,32 @@ private theorem options_iff {n k : ℕ} : k ∈ options n ↔
 -- Separate the kernel computations to keep each certificate small.
 private def block (i : ℕ) : Prop := ∀ j : Fin 20, i*20+j.val ≤ 400 → valid (i*20+j.val) = true
 private instance (i : ℕ) : Decidable (block i) := inferInstanceAs (Decidable (∀ j : Fin 20, i*20+j.val ≤ 400 → valid (i*20+j.val) = true))
+set_option maxHeartbeats 1000000 in
+section
 set_option maxRecDepth 5000 in
+section
 private theorem block0 : block 0 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block1 : block 1 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block2 : block 2 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block3 : block 3 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block4 : block 4 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block5 : block 5 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block6 : block 6 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block7 : block 7 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block8 : block 8 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block9 : block 9 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block10 : block 10 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block11 : block 11 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block12 : block 12 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block13 : block 13 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block14 : block 14 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block15 : block 15 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block16 : block 16 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block17 : block 17 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block18 : block 18 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block19 : block 19 := by decide +kernel
-set_option maxRecDepth 5000 in
 private theorem block20 : block 20 := by decide +kernel
 
-set_option maxHeartbeats 1000000 in
 private theorem checked (n : ℕ) (hn : n ≤ 400) : valid n = true := by
   have blocks (i : ℕ) (hi : i ≤ 20) : block i := by
     interval_cases i <;> first | assumption | exact block0 | exact block1 | exact block2 | exact block3 | exact block4 | exact block5 | exact block6 | exact block7 | exact block8 | exact block9 | exact block10 | exact block11 | exact block12 | exact block13 | exact block14 | exact block15 | exact block16 | exact block17 | exact block18 | exact block19 | exact block20
@@ -99,12 +81,14 @@ private theorem correct (g : ℕ → ℕ) (hg : OMA.S_oeis_a036685.IsGrundyFunct
       obtain ⟨a,b,ha,hab,heq,he⟩ := options_iff.mp (h.2 k hlt)
       exact hk a b ha hab heq (by rwa [ih a (by omega) (by omega), ih b (by omega) (by omega)])
 
-set_option maxRecDepth 5000 in
 private theorem zeros : ∀ n : Fin 401, (value n.val = 0 ↔ n.val ∈ ({0, 1, 2, 4, 7, 10, 20, 23, 26, 50, 53, 270, 273, 276, 282, 285, 288,
       316, 334, 337, 340, 346, 359, 362, 365, 386, 389, 392, 566, 630, 633, 636, 639, 673, 676,
       682, 685, 923, 926, 929, 932, 1222} : Set ℕ)) := by
   simp only [Set.mem_insert_iff, Set.mem_singleton_iff]
   decide +kernel
+end
+end
+
 
 end GrundyCertificate
 

@@ -1,60 +1,52 @@
 import OMAStatements.S_mo_369117
 import Mathlib
 
-noncomputable def OMA.u (t : ℝ) : Matrix.SpecialLinearGroup (Fin 2) ℝ :=
-  ⟨!![1, t; 0, 1], by simp [Matrix.det_fin_two]⟩
+namespace OMA.H369117
 
-theorem OMA.u_mul (s t : ℝ) : OMA.u s * OMA.u t = OMA.u (s + t) := by
-  ext i j
+noncomputable def T (x : ℝ) : Matrix.SpecialLinearGroup (Fin 2) ℝ :=
+  ⟨!![1, x; 0, 1], by norm_num [Matrix.det_fin_two]⟩
+
+lemma T_add (x y : ℝ) : T (x + y) = T x * T y := by
+  apply Subtype.ext
   rw [Matrix.SpecialLinearGroup.coe_mul]
-  unfold OMA.u
-  fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_two] <;> ring
+  change (!![1, x + y; 0, 1] : Matrix (Fin 2) (Fin 2) ℝ) = !![1, x; 0, 1] * !![1, y; 0, 1]
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [Matrix.mul_apply, Fin.sum_univ_two, add_comm]
 
-noncomputable def OMA.uh : Multiplicative ℝ →* Matrix.SpecialLinearGroup (Fin 2) ℝ where
-  toFun t := OMA.u (Multiplicative.toAdd t)
-  map_one' := by
-    ext i j
-    fin_cases i <;> fin_cases j <;> simp [OMA.u]
-  map_mul' a b := by
-    rw [OMA.u_mul]; rfl
+lemma T_zero : T 0 = 1 := by
+  ext i j
+  fin_cases i <;> fin_cases j <;> simp [T]
 
-theorem OMA.u_zpow (t : ℝ) (m : ℤ) : OMA.u t ^ m = OMA.u (m * t) := by
-  have h := map_zpow OMA.uh (Multiplicative.ofAdd t) m
-  simpa [OMA.uh, ← ofAdd_zsmul, zsmul_eq_mul] using h.symm
+lemma T_neg (x : ℝ) : T (-x) = (T x)⁻¹ := by
+  rw [eq_inv_iff_mul_eq_one, ← T_add]; simp [T_zero]
+
+end OMA.H369117
 
 theorem OMA.solution : type_of% @OMA.S_mo_369117.main := by
   intro ε hε
-  obtain ⟨n, hn⟩ := exists_nat_gt (1 / ε)
-  have npos : 0 < n := by
-    have : (0:ℝ) < n := lt_trans (by positivity) hn
-    exact_mod_cast this
-  obtain ⟨j, k, hk, -, hjk⟩ := Real.exists_int_int_abs_mul_sub_le (√2) npos
-  have hsmall : |(k:ℝ) * √2 - j| < ε := by
-    refine lt_of_le_of_lt hjk ?_
-    rw [div_lt_iff₀ (by positivity)]
-    rw [div_lt_iff₀ hε] at hn
-    nlinarith
-  have hne : (k:ℝ) * √2 - j ≠ 0 := by
-    rw [sub_ne_zero]
-    exact (irrational_sqrt_two.intCast_mul hk.ne').ne_int j
-  have h1 : OMA.u 1 ∈ ({⟨!![1, 1; 0, 1], by norm_num [Matrix.det_fin_two]⟩,
+  have hd : Dense (AddSubgroup.closure {(1:ℝ), √2} : Set ℝ) := by
+    rw [dense_addSubgroupClosure_pair_iff]
+    simpa using irrational_sqrt_two.inv
+  obtain ⟨x, hx, hx0, hxε⟩ := hd.exists_between (show (0:ℝ) < ε from hε)
+  refine ⟨OMA.H369117.T x, ?_, ?_, ?_⟩
+  · have key : ∀ y ∈ (AddSubgroup.closure {(1:ℝ), √2}),
+        OMA.H369117.T y ∈ Subgroup.closure
+          ({⟨!![1, 1; 0, 1], by norm_num [Matrix.det_fin_two]⟩,
             ⟨!![1, √2; 0, 1], by norm_num [Matrix.det_fin_two]⟩} :
-            Set (Matrix.SpecialLinearGroup (Fin 2) ℝ)) := Or.inl rfl
-  have h2 : OMA.u √2 ∈ ({⟨!![1, 1; 0, 1], by norm_num [Matrix.det_fin_two]⟩,
-            ⟨!![1, √2; 0, 1], by norm_num [Matrix.det_fin_two]⟩} :
-            Set (Matrix.SpecialLinearGroup (Fin 2) ℝ)) := Or.inr rfl
-  refine ⟨OMA.u √2 ^ k * OMA.u 1 ^ (-j), ?_, ?_, ?_⟩
-  · exact Subgroup.mul_mem _ (Subgroup.zpow_mem _ (Subgroup.subset_closure h2) _)
-      (Subgroup.zpow_mem _ (Subgroup.subset_closure h1) _)
-  · rw [OMA.u_zpow, OMA.u_zpow, OMA.u_mul]
-    intro h
-    have := congrArg (fun g : Matrix.SpecialLinearGroup (Fin 2) ℝ =>
-      (g : Matrix (Fin 2) (Fin 2) ℝ) 0 1) h
-    simp [OMA.u] at this
-    apply hne
+            Set (Matrix.SpecialLinearGroup (Fin 2) ℝ)) := by
+      intro y hy
+      induction hy using AddSubgroup.closure_induction with
+      | mem z hz =>
+        rcases hz with rfl | rfl
+        · exact Subgroup.subset_closure (Or.inl rfl)
+        · exact Subgroup.subset_closure (Or.inr rfl)
+      | zero => rw [OMA.H369117.T_zero]; exact one_mem _
+      | add a b _ _ ha hb => rw [OMA.H369117.T_add]; exact mul_mem ha hb
+      | neg a _ ha => rw [OMA.H369117.T_neg]; exact inv_mem ha
+    exact key x hx
+  · intro h
+    have := congrArg (fun g : Matrix.SpecialLinearGroup (Fin 2) ℝ => (g : Matrix (Fin 2) (Fin 2) ℝ) 0 1) h
+    simp [OMA.H369117.T] at this
     linarith
-  · rw [OMA.u_zpow, OMA.u_zpow, OMA.u_mul]
-    intro a b
-    fin_cases a <;> fin_cases b <;> simp [OMA.u, hε]
-    · have : (k:ℝ) * √2 + -(j:ℝ) = k * √2 - j := by ring
-      rw [this]; exact hsmall
+  · intro i j
+    fin_cases i <;> fin_cases j <;> simp [OMA.H369117.T, abs_of_pos hx0, hε, hxε]

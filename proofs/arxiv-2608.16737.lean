@@ -1,134 +1,110 @@
 import OMAStatements.S_arxiv_2608_16737
 import Mathlib
 
-namespace OMA.P_arxiv_2608_16737
-
-open Finset
-
-lemma amgm (n : ℕ) (a b : ℝ) (ha : 0 ≤ a) (hb : 0 ≤ b) :
-    a ^ n * b ≤ ((n * a + b) / (n + 1)) ^ (n + 1) := by
-  have hN : (0:ℝ) < n + 1 := by positivity
-  have h1 := Real.geom_mean_le_arith_mean2_weighted (w₁ := n / (n+1)) (w₂ := 1 / (n+1))
-    (p₁ := a) (p₂ := b) (by positivity) (by positivity) ha hb (by field_simp)
-  have hG : 0 ≤ a ^ ((n:ℝ) / (n+1)) * b ^ ((1:ℝ) / (n+1)) := by positivity
-  have h2 := pow_le_pow_left₀ hG h1 (n+1)
-  have e1 : (a ^ ((n:ℝ) / (n+1))) ^ (n+1) = a ^ n := by
-    rw [← Real.rpow_mul_natCast ha]
-    have : (n:ℝ) / (n+1) * ((n+1 : ℕ) : ℝ) = (n : ℝ) := by push_cast; field_simp
-    rw [this, Real.rpow_natCast]
-  have e2 : (b ^ ((1:ℝ) / (n+1))) ^ (n+1) = b := by
-    rw [← Real.rpow_mul_natCast hb]
-    have : (1:ℝ) / (n+1) * ((n+1 : ℕ) : ℝ) = 1 := by push_cast; field_simp
-    rw [this, Real.rpow_one]
-  rw [mul_pow, e1, e2] at h2
-  have e3 : (n:ℝ) / (n+1) * a + 1 / (n+1) * b = (n * a + b) / (n + 1) := by
-    field_simp
-  rw [e3] at h2
-  exact h2
-
-lemma step (m k : ℕ) (t x : ℝ) (ht : 0 ≤ t) (hx : 0 ≤ x) :
-    (m.choose (k+1) : ℝ) * t ^ (k+1) + x * ((m.choose k : ℝ) * t ^ k)
-      ≤ ((m+1).choose (k+1) : ℝ) * ((m * t + x) / (m + 1)) ^ (k+1) := by
-  have hM : (0:ℝ) < m + 1 := by positivity
-  rcases le_or_gt k m with hkm | hkm
-  · have i1 : ((m:ℝ) + 1) * (m.choose k : ℝ) = ((m+1).choose (k+1) : ℝ) * ((k : ℝ) + 1) := by
-      have := Nat.add_one_mul_choose_eq m k
-      exact_mod_cast this
-    have i2 : (m.choose (k+1) : ℝ) * ((m:ℝ) + 1) = ((m+1).choose (k+1) : ℝ) * ((m:ℝ) - k) := by
-      have := Nat.choose_mul_succ_eq m (k+1)
-      have hs : m + 1 - (k + 1) = m - k := by omega
-      rw [hs] at this
-      have := congrArg (fun z : ℕ => (z : ℝ)) this
-      push_cast [Nat.cast_sub hkm] at this
-      exact this
-    generalize hCdef : ((m+1).choose (k+1) : ℝ) = C at i1 i2 ⊢
-    have hC0 : 0 ≤ C := by rw [← hCdef]; positivity
-    have hA : (m.choose (k+1) : ℝ) = C * ((m:ℝ) - k) / (m + 1) := by
-      rw [eq_div_iff hM.ne']; exact i2
-    have hB : (m.choose k : ℝ) = C * ((k:ℝ) + 1) / (m + 1) := by
-      rw [eq_div_iff hM.ne']; rw [mul_comm]; exact i1
-    set u : ℝ := (((m:ℝ) - k) * t + ((k:ℝ) + 1) * x) / (m + 1) with hu
-    have hu0 : 0 ≤ u := by
-      have : (0:ℝ) ≤ (m:ℝ) - k := by
-        have : (k:ℝ) ≤ m := by exact_mod_cast hkm
-        linarith
-      positivity
-    have key := amgm k t u ht hu0
-    have e1 : ((k:ℝ) * t + u) / (k + 1) = (m * t + x) / (m + 1) := by
-      rw [hu]; field_simp; ring
-    rw [e1] at key
-    have e2 : (m.choose (k+1) : ℝ) * t ^ (k+1) + x * ((m.choose k : ℝ) * t ^ k)
-        = C * (t ^ k * u) := by
-      rw [hA, hB, hu]; field_simp; ring
-    rw [e2]
-    exact mul_le_mul_of_nonneg_left key hC0
-  · rw [Nat.choose_eq_zero_of_lt (by omega : m < k + 1), Nat.choose_eq_zero_of_lt hkm]
-    simp only [Nat.cast_zero, zero_mul, mul_zero, add_zero]
-    positivity
-
-lemma gen {ι : Type*} [DecidableEq ι] (s : Finset ι) (b : ι → ℝ) (hb : ∀ i, 0 ≤ b i) :
-    ∀ k : ℕ, ∑ T ∈ s.powersetCard k, ∏ i ∈ T, b i
-      ≤ (s.card.choose k : ℝ) * ((∑ i ∈ s, b i) / s.card) ^ k := by
-  induction s using Finset.induction_on with
-  | empty =>
-    intro k
+/-- One-variable step: Bernoulli's inequality plus Pascal and absorption identities. -/
+lemma OMA.keyK (n k : ℕ) (m a : ℝ) (hm : 0 ≤ m) (ha : 0 ≤ a) :
+    (n.choose (k + 1) : ℝ) * m ^ (k + 1) + a * ((n.choose k : ℝ) * m ^ k)
+      ≤ ((n + 1).choose (k + 1) : ℝ) * (((n : ℝ) * m + a) / ((n : ℝ) + 1)) ^ (k + 1) := by
+  have hP : (((n + 1).choose (k + 1) : ℕ) : ℝ) = (n.choose k : ℝ) + (n.choose (k + 1) : ℝ) := by
+    rw [Nat.choose_succ_succ]; push_cast; ring
+  have hA : ((n : ℝ) + 1) * (n.choose k : ℝ) = ((n + 1).choose (k + 1) : ℝ) * ((k : ℝ) + 1) := by
+    exact_mod_cast Nat.add_one_mul_choose_eq n k
+  have hn : (0 : ℝ) < (n : ℝ) + 1 := by positivity
+  rcases hm.eq_or_lt with hm0 | hmpos
+  · subst hm0
     cases k with
-    | zero => simp
-    | succ k =>
-      rw [powersetCard_eq_empty.2 (by simp)]
-      simp
-  | insert a s ha ih =>
-    intro k
-    cases k with
-    | zero => simp
-    | succ k =>
-      have hdisj : Disjoint (s.powersetCard (k+1)) ((s.powersetCard k).image (insert a)) := by
-        rw [disjoint_left]
-        intro T hT hT'
-        obtain ⟨U, -, rfl⟩ := mem_image.1 hT'
-        exact ha ((mem_powersetCard.1 hT).1 (mem_insert_self a U))
-      have hinj : ∀ x ∈ s.powersetCard k, ∀ y ∈ s.powersetCard k,
-          insert a x = insert a y → x = y := by
-        intro x hx y hy hxy
-        have hax : a ∉ x := fun h => ha ((mem_powersetCard.1 hx).1 h)
-        have hay : a ∉ y := fun h => ha ((mem_powersetCard.1 hy).1 h)
-        have := congrArg (fun z => Finset.erase z a) hxy
-        simp only [erase_insert hax, erase_insert hay] at this
-        exact this
-      have hprod : ∀ T ∈ s.powersetCard k, ∏ i ∈ insert a T, b i = b a * ∏ i ∈ T, b i := by
-        intro T hT
-        exact prod_insert (fun h => ha ((mem_powersetCard.1 hT).1 h))
-      rw [powersetCard_succ_insert ha, sum_union hdisj, sum_image hinj, sum_congr rfl hprod,
-        ← mul_sum, card_insert_of_notMem ha, sum_insert ha]
-      have hS : (∑ i ∈ s, b i) = (s.card : ℝ) * ((∑ i ∈ s, b i) / s.card) := by
-        rcases Nat.eq_zero_or_pos s.card with h0 | hpos
-        · have hz : (∑ i ∈ s, b i) = 0 := by rw [card_eq_zero.1 h0, sum_empty]
-          rw [hz, zero_div, mul_zero]
-        · have : (s.card : ℝ) ≠ 0 := by positivity
-          field_simp
-      have hnn : 0 ≤ (∑ i ∈ s, b i) / s.card := by
-        apply div_nonneg
-        · exact sum_nonneg (fun i _ => hb i)
-        · exact Nat.cast_nonneg _
-      calc _ ≤ (s.card.choose (k+1) : ℝ) * ((∑ i ∈ s, b i) / s.card) ^ (k+1)
-            + b a * ((s.card.choose k : ℝ) * ((∑ i ∈ s, b i) / s.card) ^ k) :=
-            add_le_add (ih (k+1)) (mul_le_mul_of_nonneg_left (ih k) (hb a))
-        _ ≤ ((s.card+1).choose (k+1) : ℝ)
-            * ((s.card * ((∑ i ∈ s, b i) / s.card) + b a) / (s.card + 1)) ^ (k+1) :=
-            step s.card k _ (b a) hnn (hb a)
-        _ = _ := by
-          rw [← hS, add_comm (∑ i ∈ s, b i) (b a)]
+    | zero =>
+      simp only [Nat.choose_zero_right, Nat.choose_one_right, zero_add, pow_zero, pow_one,
+        mul_zero, Nat.cast_one, mul_one]
+      push_cast
+      apply le_of_eq
+      field_simp
+    | succ j =>
+      have h0 : (n.choose (j + 1 + 1) : ℝ) * (0 : ℝ) ^ (j + 1 + 1)
+          + a * ((n.choose (j + 1) : ℝ) * (0 : ℝ) ^ (j + 1)) = 0 := by
+        simp
+      rw [h0]
+      have hbase : 0 ≤ ((n : ℝ) * 0 + a) / ((n : ℝ) + 1) := by
+        apply div_nonneg _ hn.le
+        simpa using ha
+      exact mul_nonneg (Nat.cast_nonneg _) (pow_nonneg hbase _)
+  · obtain ⟨r, hr⟩ : ∃ r : ℝ, r = (a - m) / (((n : ℝ) + 1) * m) := ⟨_, rfl⟩
+    have hr' : r * (((n : ℝ) + 1) * m) = a - m := by
+      rw [hr]; field_simp
+    have h1 : ((n : ℝ) * m + a) / ((n : ℝ) + 1) = m * (1 + r) := by
+      rw [div_eq_iff hn.ne']
+      linear_combination -hr'
+    have hr2 : -2 ≤ r := by
+      have h3 : r = a / (((n : ℝ) + 1) * m) - 1 / ((n : ℝ) + 1) := by
+        rw [hr]; field_simp
+      have h4 : 0 ≤ a / (((n : ℝ) + 1) * m) := by positivity
+      have h5 : 1 / ((n : ℝ) + 1) ≤ 1 := by
+        rw [div_le_one hn]
+        linarith [Nat.cast_nonneg (α := ℝ) n]
+      linarith
+    have hB := one_add_mul_le_pow hr2 (k + 1)
+    rw [h1, mul_pow]
+    have hC : 0 ≤ ((n + 1).choose (k + 1) : ℝ) * m ^ (k + 1) := by positivity
+    calc (n.choose (k + 1) : ℝ) * m ^ (k + 1) + a * ((n.choose k : ℝ) * m ^ k)
+        = ((n + 1).choose (k + 1) : ℝ) * m ^ (k + 1) * (1 + ((k + 1 : ℕ) : ℝ) * r) := by
           push_cast
-          ring
+          linear_combination (-(m ^ (k + 1))) * hP + m ^ (k + 1) * r * hA
+            - (n.choose k : ℝ) * m ^ k * hr'
+      _ ≤ ((n + 1).choose (k + 1) : ℝ) * m ^ (k + 1) * (1 + r) ^ (k + 1) :=
+          mul_le_mul_of_nonneg_left hB hC
+      _ = ((n + 1).choose (k + 1) : ℝ) * (m ^ (k + 1) * (1 + r) ^ (k + 1)) := by ring
 
-theorem maclaurin_main : ∀ (h : ℕ) (b : Fin h → ℝ), (∀ i, 0 ≤ b i) → ∀ k : ℕ,
-    ∑ T ∈ Finset.univ.powersetCard k, ∏ i ∈ T, b i ≤ (h.choose k : ℝ) * ((∑ i, b i) / h) ^ k := by
+/-- Recursion for elementary symmetric functions of a multiset. -/
+lemma OMA.esymm_cons_succ (a : ℝ) (s : Multiset ℝ) (k : ℕ) :
+    (a ::ₘ s).esymm (k + 1) = s.esymm (k + 1) + a * s.esymm k := by
+  simp only [Multiset.esymm, Multiset.powersetCard_cons, Multiset.map_add, Multiset.sum_add,
+    Multiset.map_map, Function.comp_def, Multiset.prod_cons, Multiset.sum_map_mul_left]
+
+/-- Maclaurin's inequality (first versus k-th symmetric mean) for multisets. -/
+lemma OMA.maclaurinM (s : Multiset ℝ) : (∀ x ∈ s, 0 ≤ x) → ∀ k : ℕ,
+    s.esymm k ≤ ((Multiset.card s).choose k : ℝ) * (s.sum / (Multiset.card s : ℝ)) ^ k := by
+  induction s using Multiset.induction_on with
+  | empty =>
+    intro _ k
+    cases k with
+    | zero => simp [Multiset.esymm]
+    | succ k => simp [Multiset.esymm, Multiset.powersetCard_zero_right]
+  | cons a s ih =>
+    intro hs k
+    have ha : 0 ≤ a := hs a (Multiset.mem_cons_self a s)
+    have hs' : ∀ x ∈ s, 0 ≤ x := fun x hx => hs x (Multiset.mem_cons_of_mem hx)
+    cases k with
+    | zero => simp [Multiset.esymm]
+    | succ k =>
+      rw [OMA.esymm_cons_succ, Multiset.sum_cons, Multiset.card_cons]
+      have h1 := ih hs' (k + 1)
+      have h2 := ih hs' k
+      have hm : 0 ≤ s.sum / (Multiset.card s : ℝ) :=
+        div_nonneg (Multiset.sum_nonneg hs') (Nat.cast_nonneg _)
+      have hK := OMA.keyK (Multiset.card s) k (s.sum / (Multiset.card s : ℝ)) a hm ha
+      have hsum : (Multiset.card s : ℝ) * (s.sum / (Multiset.card s : ℝ)) = s.sum := by
+        rcases Nat.eq_zero_or_pos (Multiset.card s) with h0 | hpos
+        · have hs0 : s = 0 := Multiset.card_eq_zero.mp h0
+          subst hs0
+          simp
+        · have hne : (Multiset.card s : ℝ) ≠ 0 := by exact_mod_cast hpos.ne'
+          field_simp
+      rw [hsum] at hK
+      have h3 : a * s.esymm k
+          ≤ a * (((Multiset.card s).choose k : ℝ) * (s.sum / (Multiset.card s : ℝ)) ^ k) :=
+        mul_le_mul_of_nonneg_left h2 ha
+      have hcast : ((Multiset.card s + 1 : ℕ) : ℝ) = (Multiset.card s : ℝ) + 1 := by push_cast; ring
+      rw [hcast, add_comm a s.sum]
+      exact le_trans (add_le_add h1 h3) hK
+
+theorem OMA.solution : type_of% @OMA.S_arxiv_2608_16737.main := by
   intro h b hb k
-  have := gen (Finset.univ : Finset (Fin h)) b hb k
-  rw [card_univ, Fintype.card_fin] at this
-  exact this
-
-end OMA.P_arxiv_2608_16737
-
-theorem OMA.solution : type_of% @OMA.S_arxiv_2608_16737.main :=
-  OMA.P_arxiv_2608_16737.maclaurin_main
+  have hM := OMA.maclaurinM (Finset.univ.val.map b) (by
+    intro x hx
+    obtain ⟨i, _, rfl⟩ := Multiset.mem_map.mp hx
+    exact hb i) k
+  have hc : Multiset.card (Finset.univ.val.map b) = h := by
+    rw [Multiset.card_map, Finset.card_val, Finset.card_univ, Fintype.card_fin]
+  have hsum : (Finset.univ.val.map b).sum = ∑ i, b i := rfl
+  rw [Finset.esymm_map_val, hc, hsum] at hM
+  exact hM

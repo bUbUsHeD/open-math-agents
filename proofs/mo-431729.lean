@@ -8,27 +8,19 @@ noncomputable def f (n : ℕ) : ℚ := -1 / ((n : ℚ) + 1)
 lemma f_strictMono : StrictMono f := by
   intro a b hab
   unfold f
-  have ha : (0 : ℚ) < (a : ℚ) + 1 := by positivity
-  have hb : (0 : ℚ) < (b : ℚ) + 1 := by positivity
+  rw [div_lt_div_iff₀ (by positivity) (by positivity)]
   have : (a : ℚ) < b := by exact_mod_cast hab
-  rw [div_lt_div_iff₀ ha hb]
   linarith
 
 lemma f_neg (n : ℕ) : f n < 0 := by
   unfold f
-  have : (0 : ℚ) < (n : ℚ) + 1 := by positivity
-  exact div_neg_of_neg_of_pos (by norm_num) this
+  exact div_neg_of_neg_of_pos (by norm_num) (by positivity)
 
 open Classical in
 noncomputable def r : HahnSeries ℚ ℤ where
   coeff q := if q ∈ Set.range f then 1 else 0
   isPWO_support' := by
-    have hsub : (Function.support fun q : ℚ => if q ∈ Set.range f then (1 : ℤ) else 0) ⊆
-        Set.range f := by
-      intro q hq
-      by_contra h
-      exact hq (if_neg h)
-    refine Set.IsPWO.mono ?_ hsub
+    refine Set.IsPWO.mono ?_ (show (Function.support fun q : ℚ => if q ∈ Set.range f then (1 : ℤ) else 0) ⊆ Set.range f from fun q hq => by_contra fun h => hq (if_neg h))
     rw [← Set.image_univ]
     exact (Set.isPWO_of_wellQuasiOrderedLE Set.univ).image_of_monotone f_strictMono.monotone
 

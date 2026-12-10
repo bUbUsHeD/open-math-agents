@@ -21,6 +21,7 @@ mkdir -p "$fixture/bin"
 cat > "$fixture/bin/git" <<EOF
 #!/usr/bin/env bash
 if [[ " \$* " == *' ls-remote --refs origin refs/heads/main ' && \$* == *refs/heads/main ]]; then
+  if [[ \${FAIL_MODE:-} == unobservable && -e "$fixture/failed-once" ]]; then exit 1; fi
   if [[ \${FAIL_MODE:-} == before-push && ! -e "$fixture/advanced" ]]; then
     "$real_git" --git-dir="$fixture/origin.git" update-ref refs/heads/main refs/heads/race || exit 1
     touch "$fixture/advanced"
@@ -32,10 +33,11 @@ if [[ " \$* " == *' ls-remote --refs origin refs/heads/main ' && \$* == *refs/he
 fi
 for a in "\$@"; do
   if [[ \$a == push ]]; then echo push >> "$fixture/attempts"; fi
-  if [[ \$a == push && ! -e "$fixture/failed-once" ]]; then
+  if [[ \$a == push && ( ! -e "$fixture/failed-once" || \${FAIL_MODE:-} == lost-twice ) ]]; then
     touch "$fixture/failed-once"
     case "\${FAIL_MODE:-lost}" in
       before-push) exec "$real_git" "\$@" ;;
+      forbidden) echo "RPC failed; HTTP 403" >&2; exit 1 ;;
       during-push)
         "$real_git" --git-dir="$fixture/origin.git" update-ref refs/heads/main refs/heads/race || exit 1
         exec "$real_git" "\$@" ;;
@@ -141,11 +143,16 @@ start_shared_group() {
   git -C "$fixture/seed" checkout -q main
   for slot in 1 2; do cp "$here/tools/verify_writer_head.py" "$fixture/work_$slot/base/tools/"; done
   printf '0\n' > "$OMA_WRITER_CLOCK"
+  : > "$fixture/merger_out.txt"
   flock 8
   merge 1 11 > "$fixture/result11" & a=$!
   merge 2 12 > "$fixture/result12" & b=$!
   for _ in $(seq 100); do [[ $(ls "$Q/req" 2>/dev/null | grep -vc '^\.') == 2 ]] && break; command sleep 0.1; done
   [[ $(ls "$Q/req" | grep -vc '^\.') == 2 ]]
+  if [[ ${1:-} == mark-11 ]]; then
+    local request
+    for request in "$Q"/req/*.11.*; do : > "$Q/req/.rq.${request##*/}"; done
+  fi
   flock -u 8
 }
 
@@ -167,7 +174,20 @@ main_has proofs/p11.lean
 main_has proofs/p12.lean
 grep -q 'refreshed-main' "$fixture"/work_*/gm.log
 
+# git refuses the push itself when main moved underneath it: nothing was
+# sent, so the leader gives the window back and rebuilds at once (9 Dec).
 export FAIL_MODE=during-push
+start_shared_group
+wait "$a"; wait "$b"
+[[ $(wc -l < "$fixture/attempts") -eq 2 ]]
+main_has outside && main_has proofs/p11.lean && main_has proofs/p12.lean
+two_parents main && two_parents main~1
+grep -q 'writer race: main moved under the push, rebuilding at once (try 1).*requests=2' "$fixture/merger_out.txt"
+! grep -q 'kept.*main-moved' "$fixture/merger_out.txt"
+(( $(cat "$OMA_WRITER_CLOCK") <= $(date +%s) ))
+
+# With immediate retries off, the refusal keeps the old paced requeue.
+export MERGER_RACE_RETRIES=0
 start_shared_group
 for _ in $(seq 100); do compgen -G "$Q/req/.rq.*" >/dev/null && break; command sleep 0.1; done
 [[ $(find "$Q/req" -name '.rq.*' | wc -l) -eq 2 && $(wc -l < "$fixture/attempts") -eq 1 ]]
@@ -184,10 +204,55 @@ main_has outside
 two_parents main
 [[ $(wc -l < "$fixture/attempts") -eq 2 ]]
 grep -q '2/2 kept.*main-moved' "$fixture/merger_out.txt"
+unset MERGER_RACE_RETRIES
 
+wait_for_retry() {
+  local expected=$1
+  for _ in $(seq 100); do
+    [[ $(find "$Q/req" -name '.rq.*' | wc -l) -ge $expected ]] && break
+    command sleep 0.1
+  done
+  [[ $(find "$Q/req" -name '.rq.*' | wc -l) -ge $expected && $(wc -l < "$fixture/attempts") -eq 1 ]]
+  (( $(cat "$OMA_WRITER_CLOCK") > $(date +%s) + 80 ))
+}
+
+# A failed push with the old base still visible costs one more paced turn,
+# with no new worker reviews. Both original checked heads reach main once.
 export FAIL_MODE=lost
 start_shared_group
-for pid in "$a" "$b"; do rc=0; wait "$pid" || rc=$?; [[ $rc == 3 ]]; done
-[[ $(wc -l < "$fixture/attempts") -eq 1 && ! -s $fixture/result11 && ! -s $fixture/result12 ]]
-if main_has proofs/p11.lean || main_has proofs/p12.lean; then exit 1; fi
+wait_for_retry 2
+echo 0 > "$OMA_WRITER_CLOCK"
+wait "$a"; wait "$b"
+[[ $(wc -l < "$fixture/attempts") -eq 2 ]]
+grep -q '2/2 kept.*transport-base-confirmed' "$fixture/merger_out.txt"
+main_has proofs/p11.lean && main_has proofs/p12.lean
+two_parents main && two_parents main~1
+[[ $(git --git-dir="$fixture/origin.git" rev-list --first-parent --count main) == 3 ]]
+
+# An exhausted review gets its own deferral; its peer still gets its turn.
+start_shared_group mark-11
+rc=0; wait "$a" || rc=$?; [[ $rc == 3 ]]
+wait_for_retry 1
+echo 0 > "$OMA_WRITER_CLOCK"
+wait "$b"
+main_has proofs/p12.lean
+if main_has proofs/p11.lean; then exit 1; fi
+grep -q '1/2 kept.*transport-base-confirmed' "$fixture/merger_out.txt"
+[[ $(wc -l < "$fixture/attempts") -eq 2 ]]
+
+# A second outage releases the original workers. A policy refusal or an
+# unreadable remote after transport never authorizes a replay or a receipt.
+for FAIL_MODE in lost-twice forbidden unobservable; do
+  export FAIL_MODE
+  start_shared_group
+  expected=1
+  if [[ $FAIL_MODE == lost-twice ]]; then
+    wait_for_retry 2
+    echo 0 > "$OMA_WRITER_CLOCK"
+    expected=2
+  fi
+  for pid in "$a" "$b"; do rc=0; wait "$pid" || rc=$?; [[ $rc == 3 ]]; done
+  [[ $(wc -l < "$fixture/attempts") -eq $expected && ! -s $fixture/result11 && ! -s $fixture/result12 ]]
+  if main_has proofs/p11.lean || main_has proofs/p12.lean; then exit 1; fi
+done
 echo "test_git_merge_commit_refs: shared ordinary recovery ok"

@@ -1,37 +1,20 @@
 import OMAReductions.R_Erdos1052_erdos_1052_R2_H2_R1_H3_R1_H2_R2_H1_R2
+import Mathlib
 
 theorem OMA.solution : OMA.R_Erdos1052_erdos_1052_R2_H2_R1_H3_R1_H2_R2_H1_R2.H1 := by
-  intro p e hp hne h
-  have hodd : Odd p := hp.odd_of_ne_two hne
-  have hmod : (1 + p ^ e) % 4 = 2 := by
-    rcases h with heven | hp1
-    · obtain ⟨k, rfl⟩ := heven
-      have hk : k + k = k * 2 := by omega
-      have hpow : p ^ (k + k) % 4 = 1 := by
-        rw [hk, pow_mul]
-        obtain ⟨t, ht⟩ := hodd.pow (n := k)
-        have hexp : (2 * t + 1) ^ 2 = 4 * (t * t + t) + 1 := by ring
-        rw [ht, hexp, Nat.add_comm, Nat.add_mul_mod_self_left]
-      rw [Nat.add_mod, hpow]
-    · have hpow : p ^ e % 4 = 1 := by
-        induction e with
-        | zero => rw [pow_zero, Nat.mod_eq_of_lt (by decide : 1 < 4)]
-        | succ e ih => rw [pow_succ, Nat.mul_mod, ih, hp1]
-      rw [Nat.add_mod, hpow]
-  set m := 1 + p ^ e
-  have hm0 : m ≠ 0 := by omega
-  have h2 : 2 ∣ m := by
-    rw [Nat.dvd_iff_mod_eq_zero]
-    have : m % 2 = m % 4 % 2 := (Nat.mod_mod_of_dvd m (by decide : 2 ∣ 4)).symm
-    rw [this, hmod]
-  have h4 : ¬ 2 ^ 2 ∣ m := by
-    rw [Nat.dvd_iff_mod_eq_zero, show 2 ^ 2 = 4 by decide, hmod]
-    decide
-  have hv : padicValNat 2 m = 1 := by
-    have hle : 1 ≤ padicValNat 2 m :=
-      (padicValNat_dvd_iff_le_of_ne_one (by decide : 2 ≠ 1) hm0).mp (by simpa [pow_one] using h2)
-    have hlt : ¬ 2 ≤ padicValNat 2 m :=
-      (padicValNat_dvd_iff_le_of_ne_one (by decide : 2 ≠ 1) hm0).not.mp h4
-    omega
-  rw [Nat.factorization_def _ Nat.prime_two]
-  exact hv
+  intro p e hp h2 he
+  have hodd : p % 2 = 1 := Nat.odd_iff.mp (hp.odd_of_ne_two h2)
+  have hpe : p ^ e % 4 = 1 := by
+    rcases he with ⟨t, rfl⟩ | h4
+    · have hsq : p ^ 2 % 4 = 1 := by
+        have : p % 4 = 1 ∨ p % 4 = 3 := by omega
+        rcases this with h | h <;> simp [Nat.pow_mod, h]
+      rw [← two_mul, pow_mul, Nat.pow_mod, hsq]
+      simp
+    · rw [Nat.pow_mod, h4]
+      simp
+  generalize p ^ e = x at hpe ⊢
+  have hx : 1 + x = 2 * ((x + 1) / 2) := by omega
+  have hnd : ¬ 2 ∣ (x + 1) / 2 := by omega
+  rw [hx, Nat.factorization_mul two_ne_zero (by omega), Finsupp.add_apply,
+    Nat.Prime.factorization_self Nat.prime_two, Nat.factorization_eq_zero_of_not_dvd hnd]

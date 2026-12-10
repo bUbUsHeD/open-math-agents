@@ -1,34 +1,37 @@
-import Mathlib
-
-/-!
-# Intersections of subgroups jointly generating a free profinite group
-
-Source: https://mathoverflow.net/questions/223291
-Credit: @bUbUsHeD
--/
-
-noncomputable section
+import Mathlib.Topology.Algebra.Group.Basic
+import Mathlib.Topology.Connected.TotallyDisconnected
+import Mathlib.Topology.Compactness.Compact
 
 namespace OMA.S_mo_223291
 
-/-- The free profinite group on `n` generators, obtained by taking the
-profinite completion of the abstract free group. -/
-abbrev FreeProfinite (n : ℕ) :=
-  ProfiniteGrp.ProfiniteCompletion.completion (GrpCat.of (FreeGroup (Fin n)))
+universe u
 
-/-- A finite set of elements generates a dense subgroup of `H`. The equality
-of the closure with `H` also records that `H` is closed in the ambient group. -/
-def TopologicallyFG {G : Type*} [Group G] [TopologicalSpace G] [IsTopologicalGroup G]
-    (H : Subgroup G) : Prop :=
-  ∃ S : Finset G, (Subgroup.closure (S : Set G)).topologicalClosure = H
+/-- The universal property tested on finite discrete target groups. Any map on
+the basis must send all but finitely many basis elements to the identity.
+Finite targets suffice by taking the inverse limit over finite quotients. -/
+def IsFreeProfinite (F : Type u) [Group F] [TopologicalSpace F] : Prop :=
+  ∃ (ι : Type u) (b : ι → F),
+    Function.Injective b ∧
+    (∀ U : Set F, IsOpen U → (1 : F) ∈ U → {i : ι | b i ∉ U}.Finite) ∧
+    (∀ (n : ℕ) [Group (Fin n)] (f : ι → Fin n),
+      {i : ι | f i ≠ 1}.Finite →
+      ∃! φ : F →* Fin n, (∀ x : Fin n, IsOpen (φ ⁻¹' {x})) ∧
+        ∀ i, φ (b i) = f i)
 
-/-- If two closed topologically finitely generated subgroups together generate
-a dense subgroup of a free profinite group, is their intersection topologically
-finitely generated? The union of the two finite generating sets generates a dense
-subgroup of the ambient group, so its free profinite rank is finite. -/
+/-- Topological finite generation in the ambient group. -/
+def TopologicallyFG {F : Type u} [Group F] [TopologicalSpace F]
+    (H : Subgroup F) : Prop :=
+  ∃ s : Set F, s.Finite ∧ closure (Subgroup.closure s : Set F) = (H : Set F)
+
+/-- MathOverflow 223291: the closed finitely generated subgroups are assumed
+to generate the whole free profinite group topologically. -/
 theorem main :
-    ∀ (n : ℕ) (A B : Subgroup (FreeProfinite n)),
-      TopologicallyFG A → TopologicallyFG B → (A ⊔ B).topologicalClosure = ⊤ →
+    ∀ (F : Type u) [Group F] [TopologicalSpace F] [IsTopologicalGroup F]
+      [CompactSpace F] [T2Space F] [TotallyDisconnectedSpace F],
+      IsFreeProfinite F →
+      ∀ A B : Subgroup F, IsClosed (A : Set F) → IsClosed (B : Set F) →
+        TopologicallyFG A → TopologicallyFG B →
+        closure ((A ⊔ B : Subgroup F) : Set F) = Set.univ →
         TopologicallyFG (A ⊓ B) := by
   sorry
 

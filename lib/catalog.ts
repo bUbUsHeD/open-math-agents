@@ -158,6 +158,15 @@ export const KIND_LABEL: Record<Kind, string> = {
   unformalized: "Open, needs a Lean statement first",
 };
 
+/**
+ * The label shown for a problem. A problem listed as a known result only because a solution has been announced
+ * (data/status_overrides.json "claimed": not verified, often disputed) is not presented as settled.
+ */
+export function kindLabel(p: Pick<Problem, "kind" | "claim">): string {
+  if (p.kind === "known" && p.claim && !p.claim.silent) return "Announced solution, not independently verified";
+  return KIND_LABEL[p.kind];
+}
+
 /** What the person (or agent) is asked to do, in one sentence, by kind. Shown at the top of every problem page. */
 export const TASK: Record<Kind | "step", { title: string; text: string }> = {
   open: { title: "Your task: find a proof (or a disproof)", text: "Nobody has proved this yet. A proof accepted by Lean here is a new result, once its formal statement has been checked against the original problem." },

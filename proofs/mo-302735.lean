@@ -1,95 +1,85 @@
 import OMAStatements.S_mo_302735
-import Mathlib
 
-namespace OMA.P302735
 open OMA.S_mo_302735
 
-noncomputable def endCongr {A B : Type*} [AddCommGroup A] [AddCommGroup B] (e : B ≃+ A) :
-    AddMonoid.End B ≃+* AddMonoid.End A where
-  toFun g := (e : B →+ A).comp (g.comp (e.symm : A →+ B))
-  invFun g := (e.symm : A →+ B).comp (g.comp (e : B →+ A))
-  left_inv g := by
-    ext x; change e.symm (e (g (e.symm (e x)))) = g x; simp
-  right_inv g := by
-    ext x; change e (e.symm (g (e (e.symm x)))) = g x; simp
-  map_mul' f g := by
-    ext x; change e (f (g (e.symm x))) = e (f (e.symm (e (g (e.symm x))))); simp
-  map_add' f g := by
-    ext x; change e ((f + g) (e.symm x)) = e (f (e.symm x)) + e (g (e.symm x))
-    exact map_add e _ _
+private def additiveEnd (A : Type*) [AddCommGroup A] : Module.End ℤ A ≃+* AddMonoid.End A where
+  toFun := LinearMap.toAddMonoidHom
+  invFun := AddMonoidHom.toIntLinearMap
+  left_inv f := by ext x; rfl
+  right_inv f := by ext x; rfl
+  map_mul' f g := by ext x; rfl
+  map_add' f g := by ext x; rfl
 
-noncomputable def phi {ι : Type*} (N : Submodule ℤ (Free ι)) :
-    stabilizer N →+* AddMonoid.End (Free ι ⧸ N) where
-  toFun f := (N.mapQ N (f : Module.End ℤ (Free ι)) (fun x hx => f.2 x hx)).toAddMonoidHom
+private noncomputable def descend {ι : Type*} (N : Submodule ℤ (Free ι)) :
+    stabilizer N →+* Module.End ℤ (Free ι ⧸ N) where
+  toFun f := N.mapQ N f.val f.property
   map_one' := by
-    ext x
-    obtain ⟨y, rfl⟩ := Submodule.Quotient.mk_surjective N x
+    apply LinearMap.ext
+    intro x
+    obtain ⟨y, rfl⟩ := N.mkQ_surjective x
     rfl
   map_mul' f g := by
-    ext x
-    obtain ⟨y, rfl⟩ := Submodule.Quotient.mk_surjective N x
+    apply LinearMap.ext
+    intro x
+    obtain ⟨y, rfl⟩ := N.mkQ_surjective x
     rfl
   map_zero' := by
-    ext x
-    obtain ⟨y, rfl⟩ := Submodule.Quotient.mk_surjective N x
-    rfl
+    apply LinearMap.ext
+    intro x
+    obtain ⟨y, rfl⟩ := N.mkQ_surjective x
+    change N.mkQ 0 = 0
+    exact map_zero _
   map_add' f g := by
-    ext x
-    obtain ⟨y, rfl⟩ := Submodule.Quotient.mk_surjective N x
-    rfl
+    apply LinearMap.ext
+    intro x
+    obtain ⟨y, rfl⟩ := N.mkQ_surjective x
+    exact map_add N.mkQ (f.val y) (g.val y)
 
-theorem phi_mk {ι : Type*} (N : Submodule ℤ (Free ι)) (f : stabilizer N) (y : Free ι) :
-    phi N f (Submodule.Quotient.mk y) = Submodule.Quotient.mk ((f : Module.End ℤ (Free ι)) y) :=
-  rfl
-
-theorem phi_surj {ι : Type*} (N : Submodule ℤ (Free ι)) : Function.Surjective (phi N) := by
+private theorem descend_surjective {ι : Type*} (N : Submodule ℤ (Free ι)) :
+    Function.Surjective (descend N) := by
   intro g
-  obtain ⟨h, hh⟩ := Module.projective_lifting_property (N.mkQ)
-    ((g.toIntLinearMap).comp N.mkQ) (Submodule.mkQ_surjective N)
-  have hN : ∀ x ∈ N, h x ∈ N := by
-    intro x hx
-    have := congrArg (fun F => F x) hh
-    simp only [LinearMap.coe_comp, Function.comp_apply, Submodule.mkQ_apply] at this
-    rw [← Submodule.Quotient.mk_eq_zero, this, (Submodule.Quotient.mk_eq_zero N).2 hx, map_zero]
-  refine ⟨⟨h, hN⟩, ?_⟩
-  ext x
-  obtain ⟨y, rfl⟩ := Submodule.Quotient.mk_surjective N x
-  have := congrArg (fun F => F y) hh
-  simp only [LinearMap.coe_comp, Function.comp_apply, Submodule.mkQ_apply] at this
-  rw [phi_mk]; exact this
+  obtain ⟨f, hf⟩ := Module.projective_lifting_property N.mkQ (g.comp N.mkQ) N.mkQ_surjective
+  have he (y : Free ι) : N.mkQ (f y) = g (N.mkQ y) :=
+    LinearMap.congr_fun hf y
+  have hn : ∀ y ∈ N, f y ∈ N := by
+    intro y hy
+    have hz : N.mkQ y = 0 := (Submodule.Quotient.mk_eq_zero N).mpr hy
+    exact (Submodule.Quotient.mk_eq_zero N).mp (by change N.mkQ (f y) = 0; rw [he, hz, map_zero])
+  refine ⟨⟨f, hn⟩, ?_⟩
+  apply LinearMap.ext
+  intro x
+  obtain ⟨y, rfl⟩ := N.mkQ_surjective x
+  exact he y
 
-theorem mem_ker_phi {ι : Type*} (N : Submodule ℤ (Free ι)) (f : stabilizer N) :
-    f ∈ RingHom.ker (phi N) ↔ ∀ x, (f : Module.End ℤ (Free ι)) x ∈ N := by
-  rw [RingHom.mem_ker]
+private theorem descend_ker {ι : Type*} (N : Submodule ℤ (Free ι)) (f : stabilizer N) :
+    f ∈ RingHom.ker (descend N) ↔ ∀ x, f.val x ∈ N := by
+  change descend N f = 0 ↔ _
   constructor
   · intro h x
-    have := congrArg (fun F : AddMonoid.End (Free ι ⧸ N) => F (Submodule.Quotient.mk x)) h
-    rw [phi_mk] at this
-    change Submodule.Quotient.mk _ = (0 : Free ι ⧸ N) at this
-    rwa [Submodule.Quotient.mk_eq_zero] at this
+    exact (Submodule.Quotient.mk_eq_zero N).mp (LinearMap.congr_fun h (N.mkQ x))
   · intro h
-    ext x
-    obtain ⟨y, rfl⟩ := Submodule.Quotient.mk_surjective N x
-    rw [phi_mk]
-    change Submodule.Quotient.mk _ = (0 : Free ι ⧸ N)
-    rw [Submodule.Quotient.mk_eq_zero]; exact h y
+    apply LinearMap.ext
+    intro x
+    obtain ⟨y, rfl⟩ := N.mkQ_surjective x
+    exact (Submodule.Quotient.mk_eq_zero N).mpr (h y)
 
-end OMA.P302735
-
-open OMA.P302735 OMA.S_mo_302735 in
 theorem OMA.solution : type_of% @OMA.S_mo_302735.main := by
+  classical
   intro R _
   constructor
-  · rintro ⟨A, _, ⟨eR⟩⟩
+  · rintro ⟨A, _, ⟨e⟩⟩
     let π : Free A →ₗ[ℤ] A := Finsupp.linearCombination ℤ id
-    have hπ : Function.Surjective π := fun a => ⟨Finsupp.single a 1, by simp [π]⟩
+    have hπ : Function.Surjective π := by
+      intro a
+      exact ⟨Finsupp.single a 1, by simp [π]⟩
     let N := LinearMap.ker π
-    let e : (Free A ⧸ N) ≃ₗ[ℤ] A := π.quotKerEquivOfSurjective hπ
-    refine ⟨A, N, RingHom.ker (phi N), inferInstance, mem_ker_phi N, ⟨?_⟩⟩
-    exact eR.trans ((endCongr e.toAddEquiv).symm.trans
-      (RingHom.quotientKerEquivOfSurjective (phi_surj N)).symm)
-  · rintro ⟨ι, N, I, _, hI, ⟨eR⟩⟩
-    have hIk : I = RingHom.ker (phi N) := by
-      ext f; rw [hI, mem_ker_phi]
-    exact ⟨Free ι ⧸ N, inferInstance, ⟨eR.trans ((Ideal.quotEquivOfEq hIk).trans
-      (RingHom.quotientKerEquivOfSurjective (phi_surj N)))⟩⟩
+    let d := descend N
+    let E := (d.quotientKerEquivOfSurjective (descend_surjective N)).trans
+      (((π.quotKerEquivOfSurjective hπ).conjRingEquiv).trans (additiveEnd A))
+    exact ⟨A, N, RingHom.ker d, inferInstance, descend_ker N, ⟨e.trans E.symm⟩⟩
+  · rintro ⟨ι, N, I, _, hI, ⟨e⟩⟩
+    have hi : I = RingHom.ker (descend N) := Ideal.ext fun f =>
+      (hI f).trans (descend_ker N f).symm
+    subst I
+    let E := (descend N).quotientKerEquivOfSurjective (descend_surjective N)
+    exact ⟨Free ι ⧸ N, inferInstance, ⟨e.trans (E.trans (additiveEnd _))⟩⟩
